@@ -7,6 +7,10 @@
 
 namespace PresetHelpers
 {
+    // the longest preset name, and the characters allowed in it
+    const auto kMaxPresetNameLength { 12 };
+    const juce::String kValidPresetNameCharacters { " !\"#$%^&'()#+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" };
+
     bool areEntirePresetsEqual (juce::ValueTree presetOneVT, juce::ValueTree presetTwoVT);
     bool arePresetsEqual (juce::ValueTree presetOneVT, juce::ValueTree presetTwoVT);
     bool areChannelsEqual (juce::ValueTree channelOneVT, juce::ValueTree channelTwoVT);
