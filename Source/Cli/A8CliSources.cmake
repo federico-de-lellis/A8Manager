@@ -24,19 +24,31 @@ set(A8CLI_CORE_SOURCES
 set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
+    ${A8CLI_SOURCE_DIR}/Commands/FileOps.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/FileOps.h
     ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.cpp
     ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.h
+    ${A8CLI_SOURCE_DIR}/Commands/ParameterValues.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ParameterValues.h
     ${A8CLI_SOURCE_DIR}/Commands/ParamsCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/ParamsCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/PresetCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/PresetCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/PresetEditCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/PresetEdits.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/PresetEdits.h
+    ${A8CLI_SOURCE_DIR}/Commands/PresetFileCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.cpp
-    ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.h)
+    ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.h
+    ${A8CLI_SOURCE_DIR}/Commands/PresetPath.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/PresetPath.h)
 
 # the command line front end: argument parsing, text and JSON output, exit codes
 set(A8CLI_FRONTEND_SOURCES
     ${A8CLI_SOURCE_DIR}/CliApp.cpp
     ${A8CLI_SOURCE_DIR}/CliApp.h
+    ${A8CLI_SOURCE_DIR}/CliCommandSpecs.cpp
+    ${A8CLI_SOURCE_DIR}/CliText.h
     ${A8CLI_SOURCE_DIR}/CliDebugLog.cpp)
 
 set(A8CLI_INCLUDE_DIRS

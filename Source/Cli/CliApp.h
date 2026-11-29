@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <iostream>
 #include "Commands/CommandResult.h"
 
 // the command line front end: turns arguments into a call to the command layer, then prints the result as text or JSON.
@@ -29,7 +30,8 @@ namespace Cli
     {
     public:
         // returns the process exit code
-        int run (const juce::StringArray& args, std::ostream& out, std::ostream& err);
+        // in is read when a command is given '-' as a file (ie. preset apply --patch -)
+        int run (const juce::StringArray& args, std::ostream& out, std::ostream& err, std::istream& in = std::cin);
 
     private:
         struct CommandSpec
@@ -43,8 +45,10 @@ namespace Cli
             int minPositionals { 0 };
             int maxPositionals { 0 };
             std::function<CommandResult (const ParsedArgs&, const GlobalOptions&)> run;
-            std::function<void (const CommandResult&, std::ostream&)> printText;
+            std::function<void (const CommandResult&, const GlobalOptions&, std::ostream&)> printText;
         };
+
+        std::istream* input { &std::cin };
 
         std::vector<CommandSpec> getCommandSpecs ();
         void printUsage (std::ostream& stream);

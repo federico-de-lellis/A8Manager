@@ -1,0 +1,358 @@
+#include "CliApp.h"
+#include "CliText.h"
+#include "Commands/ParameterSchema.h"
+#include "Commands/ParamsCommands.h"
+#include "Commands/PresetCommands.h"
+#include "Commands/PresetPath.h"
+
+// the commands the command line tool offers: their arguments, how they call the command layer, and how their results
+// are printed as text
+namespace Cli
+{
+    namespace
+    {
+        ////////////////////////////////////////////////////////////////////
+        // text output
+        ////////////////////////////////////////////////////////////////////
+        juce::String formatParameter (ParameterScope scope, const juce::String& name, const juce::var& value)
+        {
+            if (const auto parameterInfo { ParameterSchema::findParameter (scope, name) }; parameterInfo != nullptr)
+                return ParameterSchema::formatValue (*parameterInfo, value);
+            return value.toString ();
+        }
+
+        juce::String formatPathValue (const juce::String& path, const juce::var& value)
+        {
+            if (const auto resolvedPath { PresetPath::resolve (path) }; resolvedPath.errorCode == ErrorCode::none && ! resolvedPath.targets.empty ())
+                return ParameterSchema::formatValue (*resolvedPath.targets.front ().parameterInfo, value);
+            return value.toString ();
+        }
+
+        void printParameters (std::ostream& out, ParameterScope scope, const juce::var& parameters, int indent)
+        {
+            if (auto parameterObject { parameters.getDynamicObject () }; parameterObject != nullptr)
+                for (const auto& property : parameterObject->getProperties ())
+                    writeLine (out, juce::String::repeatedString ("  ", indent) + property.name.toString () + ": " + formatParameter (scope, property.name.toString (), property.value));
+        }
+
+        void printParamsList (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            for (const auto& parameter : *result.data ["parameters"].getArray ())
+            {
+                juce::String line { parameter ["scope"].toString ().paddedRight (' ', 8) + parameter ["name"].toString ().paddedRight (' ', 18) +
+                                    parameter ["type"].toString ().paddedRight (' ', 17) };
+                line += "default " + formatParameter (ParameterSchema::getScopeFromName (parameter ["scope"].toString ()).value (), parameter ["name"].toString (), parameter ["default"]);
+                if (! parameter ["min"].isVoid ())
+                    line += ", range " + parameter ["min"].toString () + " to " + parameter ["max"].toString ();
+                if (parameter ["labels"].isArray ())
+                {
+                    juce::StringArray labels;
+                    for (auto labelIndex { 0 }; labelIndex < parameter ["labels"].size (); ++labelIndex)
+                        labels.add (juce::String (labelIndex) + "=" + parameter ["labels"][labelIndex].toString ());
+                    line += ", values " + labels.joinIntoString (" ");
+                }
+                if (parameter ["choices"].isArray ())
+                {
+                    juce::StringArray choices;
+                    for (const auto& choice : *parameter ["choices"].getArray ())
+                        choices.add (choice.toString ());
+                    line += ", one of " + choices.joinIntoString ("/");
+                }
+                writeLine (out, line);
+                if (globalOptions.verbose && parameter ["description"].toString ().isNotEmpty ())
+                    writeLine (out, "        " + parameter ["description"].toString ());
+            }
+        }
+
+        void printPresetList (const CommandResult& result, const GlobalOptions&, std::ostream& out)
+        {
+            const auto& presets { *result.data ["presets"].getArray () };
+            if (presets.isEmpty ())
+            {
+                writeLine (out, "no presets in " + result.data ["folder"].toString ());
+                return;
+            }
+            for (const auto& preset : presets)
+            {
+                juce::String line { juce::String (static_cast<int> (preset ["number"])).paddedLeft ('0', 3) + "  " + preset ["name"].toString ().paddedRight (' ', 14) +
+                                    juce::String (static_cast<int> (preset ["channels"])) + " channels, " +
+                                    juce::String (static_cast<int> (preset ["zones"])) + " zones, " +
+                                    juce::String (static_cast<int> (preset ["samples"])) + " samples" };
+                if (const auto numParseErrors { static_cast<int> (preset ["parseErrors"]) }; numParseErrors > 0)
+                    line += ", " + juce::String (numParseErrors) + " parse errors";
+                writeLine (out, line);
+            }
+        }
+
+        void printPresetShow (const CommandResult& result, const GlobalOptions&, std::ostream& out)
+        {
+            const auto& data { result.data };
+            writeLine (out, juce::File (data ["file"].toString ()).getFileName () + " (preset " + data ["number"].toString () + ")");
+            for (const auto& parseError : *data ["parseErrors"].getArray ())
+                writeLine (out, "parse error: " + parseError ["description"].toString ());
+            printParameters (out, ParameterScope::preset, data ["parameters"], 0);
+            for (const auto& channel : *data ["channels"].getArray ())
+            {
+                writeLine (out, "Channel " + channel ["channel"].toString () + ":");
+                printParameters (out, ParameterScope::channel, channel ["parameters"], 1);
+                for (const auto& zone : *channel ["zones"].getArray ())
+                {
+                    writeLine (out, "  Zone " + zone ["zone"].toString () + ":");
+                    printParameters (out, ParameterScope::zone, zone ["parameters"], 2);
+                }
+            }
+        }
+
+        // for every command that changes files
+        void printChanges (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            if (result.changes.empty ())
+            {
+                writeLine (out, "no changes" + (result.data ["file"].isString () ? ": " + juce::File (result.data ["file"].toString ()).getFileName () : juce::String ()));
+                return;
+            }
+            // what each action is called before and after it happens
+            const std::map<juce::String, std::pair<juce::String, juce::String>> actionNames {
+                { "created", { "would create", "created" } },
+                { "modified", { "would modify", "modified" } },
+                { "replaced", { "would replace", "replaced" } },
+                { "trashed", { "would move to the trash", "moved to the trash" } },
+                { "copied", { "would copy", "copied" } },
+                { "renamed", { "would rename", "renamed" } }
+            };
+            for (const auto& fileChange : result.changes)
+            {
+                const auto actionName { actionNames.count (fileChange.action) > 0 ? actionNames.at (fileChange.action) : std::make_pair (fileChange.action, fileChange.action) };
+                writeLine (out, (result.dryRun ? actionName.first : actionName.second) + " " + fileChange.file);
+                for (const auto& fieldChange : fileChange.fields)
+                    writeLine (out, "  " + fieldChange.path + ": " + formatPathValue (fieldChange.path, fieldChange.oldValue) + " -> " + formatPathValue (fieldChange.path, fieldChange.newValue));
+                if ((result.dryRun || globalOptions.verbose) && fileChange.textDiff.isNotEmpty ())
+                    for (const auto& diffLine : juce::StringArray::fromLines (fileChange.textDiff))
+                        writeLine (out, "    " + diffLine);
+            }
+        }
+
+        void printPresetDiff (const CommandResult& result, const GlobalOptions&, std::ostream& out)
+        {
+            if (static_cast<bool> (result.data ["identical"]))
+            {
+                writeLine (out, "the presets are the same");
+                return;
+            }
+            writeLine (out, "first:  " + result.data ["first"].toString ());
+            writeLine (out, "second: " + result.data ["second"].toString ());
+            for (const auto& difference : *result.data ["differences"].getArray ())
+            {
+                const auto path { difference ["path"].toString () };
+                writeLine (out, "  " + path + ": " + formatPathValue (path, difference ["first"]) + " | " + formatPathValue (path, difference ["second"]));
+            }
+        }
+
+        ////////////////////////////////////////////////////////////////////
+        // argument helpers
+        ////////////////////////////////////////////////////////////////////
+        WriteOptions getWriteOptions (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+        {
+            WriteOptions writeOptions;
+            writeOptions.dryRun = globalOptions.dryRun;
+            writeOptions.allowParseErrors = parsedArgs.hasFlag ("--allow-parse-errors");
+            return writeOptions;
+        }
+
+        // reads an optional number option. returns false (and sets the error) if it is there but not a number
+        bool getNumberOption (const ParsedArgs& parsedArgs, const juce::String& optionName, const juce::String& commandName, std::optional<int>& number, CommandResult& error)
+        {
+            if (const auto text { parsedArgs.getOption (optionName) }; text.has_value ())
+            {
+                number = parseInteger (text.value ());
+                if (! number.has_value ())
+                {
+                    error = usageError (commandName, optionName + " must be a number");
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    std::vector<CliApp::CommandSpec> CliApp::getCommandSpecs ()
+    {
+        std::vector<CommandSpec> commandSpecs;
+        auto add = [&commandSpecs] (juce::String noun, juce::String verb, juce::String arguments, juce::String summary,
+                                    juce::StringArray valueOptions, juce::StringArray flagOptions, int minPositionals, int maxPositionals,
+                                    std::function<CommandResult (const ParsedArgs&, const GlobalOptions&)> run,
+                                    std::function<void (const CommandResult&, const GlobalOptions&, std::ostream&)> printText)
+        {
+            commandSpecs.push_back ({ noun, verb, arguments, summary, valueOptions, flagOptions, minPositionals, maxPositionals, run, printText });
+        };
+        const auto kManyArguments { 1000 };
+
+        add ("params", "list", "[--scope preset|channel|zone] [--name TEXT]",
+             "list every parameter with its type, range, default, and allowed values",
+             { "--scope", "--name" }, {}, 0, 0,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 ParamsCommands::ListArgs listArgs;
+                 if (const auto scopeName { parsedArgs.getOption ("--scope") }; scopeName.has_value ())
+                 {
+                     listArgs.scope = ParameterSchema::getScopeFromName (scopeName.value ());
+                     if (! listArgs.scope.has_value ())
+                         return usageError ("params.list", "--scope must be preset, channel, or zone");
+                 }
+                 listArgs.name = parsedArgs.getOption ("--name").value_or ("");
+                 return ParamsCommands::list (listArgs);
+             }, printParamsList);
+
+        add ("preset", "list", "<folder>", "list the presets in a folder", {}, {}, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 return PresetCommands::list ({ getFileArgument (parsedArgs.positionals [0]) });
+             }, printPresetList);
+
+        add ("preset", "show", "<preset-file> [--all] [--channel N]",
+             "show a preset's settings (only values that differ from the defaults, unless --all)",
+             { "--channel" }, { "--all" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 PresetCommands::ShowArgs showArgs;
+                 showArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 showArgs.includeDefaults = parsedArgs.hasFlag ("--all");
+                 CommandResult error;
+                 if (! getNumberOption (parsedArgs, "--channel", "preset.show", showArgs.channel, error))
+                     return error;
+                 return PresetCommands::show (showArgs);
+             }, printPresetShow);
+
+        add ("preset", "set", "<preset-file> <path> <value> [<path> <value> ...] [--allow-parse-errors]",
+             "set parameters. paths are Name, channel.N.Param, or channel.N.zone.N.Param, and N can be *, 1-4, or 1,3,5",
+             {}, { "--allow-parse-errors" }, 3, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 if (parsedArgs.positionals.size () % 2 != 1)
+                     return usageError ("preset.set", "every path needs a value");
+                 PresetCommands::SetArgs setArgs;
+                 setArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 for (auto argIndex { 1 }; argIndex < parsedArgs.positionals.size (); argIndex += 2)
+                     setArgs.values.emplace_back (parsedArgs.positionals [argIndex], parsedArgs.positionals [argIndex + 1]);
+                 setArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::set (setArgs);
+             }, printChanges);
+
+        add ("preset", "reset", "<preset-file> <path> [<path> ...] [--allow-parse-errors]",
+             "set parameters back to their default values",
+             {}, { "--allow-parse-errors" }, 2, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 PresetCommands::ResetArgs resetArgs;
+                 resetArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 for (auto argIndex { 1 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                     resetArgs.paths.add (parsedArgs.positionals [argIndex]);
+                 resetArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::reset (resetArgs);
+             }, printChanges);
+
+        add ("preset", "apply", "<preset-file> --patch <file.json|-> [--allow-parse-errors]",
+             "apply a JSON patch in one write: {\"path\": value, ...} or [{\"path\": ..., \"value\": ...}, {\"path\": ..., \"default\": true}]",
+             { "--patch" }, { "--allow-parse-errors" }, 1, 1,
+             [this] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const juce::String commandName { "preset.apply" };
+                 const auto patchSource { parsedArgs.getOption ("--patch") };
+                 if (! patchSource.has_value ())
+                     return usageError (commandName, "--patch is required");
+                 juce::String patchText;
+                 if (patchSource.value () == "-")
+                 {
+                     std::string line;
+                     while (std::getline (*input, line))
+                         patchText += juce::String (line) + "\n";
+                 }
+                 else
+                 {
+                     const auto patchFile { getFileArgument (patchSource.value ()) };
+                     if (! patchFile.existsAsFile ())
+                         return CommandResult::failure (commandName, ErrorCode::notFound, "patch file not found: " + patchFile.getFullPathName ());
+                     patchText = patchFile.loadFileAsString ();
+                 }
+                 PresetCommands::ApplyArgs applyArgs;
+                 if (const auto parseResult { juce::JSON::parse (patchText, applyArgs.patch) }; parseResult.failed ())
+                     return CommandResult::failure (commandName, ErrorCode::invalidValue, "the patch is not valid JSON: " + parseResult.getErrorMessage ());
+                 applyArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 applyArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::apply (applyArgs);
+             }, printChanges);
+
+        add ("preset", "rename", "<preset-file> <name> [--allow-parse-errors]",
+             "set the preset's name (up to 12 characters)",
+             {}, { "--allow-parse-errors" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return PresetCommands::rename ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.positionals [1], getWriteOptions (parsedArgs, globalOptions) });
+             }, printChanges);
+
+        add ("preset", "create", "<folder> [--number N] [--name NAME] [--from PRESET-FILE] [--overwrite]",
+             "create a preset with the default settings, or a copy of --from, in the first free (or given) number",
+             { "--number", "--name", "--from" }, { "--overwrite", "--allow-parse-errors" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 PresetCommands::CreateArgs createArgs;
+                 createArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 CommandResult error;
+                 if (! getNumberOption (parsedArgs, "--number", "preset.create", createArgs.number, error))
+                     return error;
+                 createArgs.name = parsedArgs.getOption ("--name");
+                 if (const auto fromPath { parsedArgs.getOption ("--from") }; fromPath.has_value ())
+                     createArgs.fromPresetFile = getFileArgument (fromPath.value ());
+                 createArgs.overwrite = parsedArgs.hasFlag ("--overwrite");
+                 createArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::create (createArgs);
+             }, printChanges);
+
+        add ("preset", "copy", "<preset-file> <folder|prstNNN.yml> [--number N] [--with-samples] [--overwrite]",
+             "copy a preset. to another folder it keeps its number when free; --with-samples copies the samples it uses",
+             { "--number" }, { "--with-samples", "--overwrite", "--allow-parse-errors" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 PresetCommands::CopyArgs copyArgs;
+                 copyArgs.sourceFile = getFileArgument (parsedArgs.positionals [0]);
+                 copyArgs.destination = getFileArgument (parsedArgs.positionals [1]);
+                 CommandResult error;
+                 if (! getNumberOption (parsedArgs, "--number", "preset.copy", copyArgs.number, error))
+                     return error;
+                 copyArgs.withSamples = parsedArgs.hasFlag ("--with-samples");
+                 copyArgs.overwrite = parsedArgs.hasFlag ("--overwrite");
+                 copyArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::copy (copyArgs);
+             }, printChanges);
+
+        add ("preset", "move", "<preset-file> <number> [--swap]",
+             "give a preset a new number in its folder. --swap swaps it with the preset already using that number",
+             {}, { "--swap", "--allow-parse-errors" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const auto number { parseInteger (parsedArgs.positionals [1]) };
+                 if (! number.has_value ())
+                     return usageError ("preset.move", "the preset number must be a number");
+                 PresetCommands::MoveArgs moveArgs;
+                 moveArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 moveArgs.number = number.value ();
+                 moveArgs.swap = parsedArgs.hasFlag ("--swap");
+                 moveArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::move (moveArgs);
+             }, printChanges);
+
+        add ("preset", "delete", "<preset-file>", "move a preset file to the trash", {}, {}, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return PresetCommands::deletePreset ({ getFileArgument (parsedArgs.positionals [0]), globalOptions.dryRun });
+             }, printChanges);
+
+        add ("preset", "diff", "<preset-file> <preset-file>", "list the parameters that differ between two presets", {}, {}, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 return PresetCommands::diff ({ getFileArgument (parsedArgs.positionals [0]), getFileArgument (parsedArgs.positionals [1]) });
+             }, printPresetDiff);
+
+        return commandSpecs;
+    }
+}
