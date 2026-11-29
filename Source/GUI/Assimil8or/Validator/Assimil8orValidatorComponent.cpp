@@ -4,10 +4,9 @@
 #include "RenameDialogComponent.h"
 #include "LocateFileComponent.h"
 #include "../../../SystemServices.h"
+#include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/Validator/ValidatorResultListProperties.h"
 #include "oolib/Properties/RuntimeRootProperties.h"
-
-const auto kValidFileSystemCharacters { juce::String (" !#$%&'()+,-.0123456789;=@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`{}~abcdefghijklmnopqrstuvwxyz") };
 
 Assimil8orValidatorComponent::Assimil8orValidatorComponent ()
 {
@@ -387,7 +386,7 @@ void Assimil8orValidatorComponent::autoRename (juce::File fileToRename, bool doR
     const auto kMaxFileNameWithoutExtension { kMaxFileNameLength - 4 };
 
     // remove illegal characters
-    auto fileName { fileToRename.getFileNameWithoutExtension ().retainCharacters (kValidFileSystemCharacters) };
+    auto fileName { fileToRename.getFileNameWithoutExtension ().retainCharacters (FileTypeHelpers::kValidFileSystemCharacters) };
 
     // if name is still too long, try the 'remove vowels' algorithm
     if (fileName.length () > kMaxFileNameWithoutExtension)

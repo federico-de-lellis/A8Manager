@@ -21,7 +21,6 @@ const double oneGB { oneMB * oneK };
 const auto maxMemory { static_cast<int> (422 * oneMB) };
 const auto maxPresets { 199 };
 const auto bytesPerSampleInAssimMemory { 4 };
-const auto kValidFileSystemCharacters { juce::String (" !#$%&'()+,-.0123456789;=@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`{}~abcdefghijklmnopqrstuvwxyz") };
 
 static juce::String getMemorySizeString (uint64_t memoryUsage)
 {
@@ -322,7 +321,7 @@ void Assimil8orValidator::validateFolder (juce::File folder, juce::ValueTree val
                                           juce::String (kMaxFolderNameLength) + "(max)]", false);
         validatorResultProperties.addFixerEntry (FixerEntryProperties::FixerTypeRenameFolder, folder.getFullPathName ());
     }
-    else if (const auto invalidCharacters { folder.getFileName ().removeCharacters (kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
+    else if (const auto invalidCharacters { folder.getFileName ().removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
     {
         LogValidation ("  [ Error : invalid characters in name ]");
         validatorResultProperties.update (ValidatorResultProperties::ResultTypeError, "[invalid characters in name. '" + invalidCharacters + "']", false);
@@ -476,7 +475,7 @@ std::tuple<uint64_t, std::optional<std::map<juce::String, uint64_t>>> Assimil8or
             validatorResultProperties.addFixerEntry (FixerEntryProperties::FixerTypeRenameFile, file.getFullPathName ());
         }
 
-        if (const auto invalidCharacters { file.getFileName ().removeCharacters (kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
+        if (const auto invalidCharacters { file.getFileName ().removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
         {
             LogValidation ("  [ Error : invalid characters in name ]");
             validatorResultProperties.update (ValidatorResultProperties::ResultTypeError, "[invalid characters in name. '" + invalidCharacters + "']", false);

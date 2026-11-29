@@ -19,6 +19,9 @@ namespace FileTypeHelpers
     const auto kMaxPresets { 199 };
     const auto kBadPresetNumber { 9999 };
 
+    // the characters the Assimil8or accepts in file and folder names
+    const juce::String kValidFileSystemCharacters { " !#$%&'()+,-.0123456789;=@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_`{}~abcdefghijklmnopqrstuvwxyz" };
+
     // the names A8Manager registers its file types under with DirectoryValueTree. clients turn one of
     // these into the id stored on a directory entry via DirectoryDataProperties::getFileTypeId
     const juce::String kSystemFileTypeName { "system" };
