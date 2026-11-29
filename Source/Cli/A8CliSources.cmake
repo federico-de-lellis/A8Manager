@@ -1,0 +1,59 @@
+# Source lists shared by a8cli and its tests (tests/CMakeLists.txt).
+#
+# A8CLI_CORE_SOURCES are the application's own sources that the command layer uses. They are compiled
+# here as they are, the command line tool never has its own copy of the parsing, writing, or checking code.
+# None of them may need a juce_gui_* module.
+
+set(A8CLI_SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR})
+set(A8CLI_ROOT_DIR ${CMAKE_CURRENT_LIST_DIR}/../..)
+
+set(A8CLI_CORE_SOURCES
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/FileTypeHelpers.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ChannelProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ParameterPresetListProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ParameterPresetsSingleton.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/PresetHelpers.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/PresetProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ZoneProperties.cpp
+    # a ValueTree wrapper over the parameter descriptions, with no GUI code in it
+    ${A8CLI_ROOT_DIR}/Source/GUI/Assimil8or/Editor/ParameterToolTipData.cpp
+    ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/ValueTree/ValueTreeHelpers.cpp)
+
+# the command layer: plain functions returning a CommandResult. no printing, argument parsing, or exit ()
+set(A8CLI_COMMAND_SOURCES
+    ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
+    ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.h
+    ${A8CLI_SOURCE_DIR}/Commands/ParamsCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ParamsCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/PresetCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/PresetCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.h)
+
+# the command line front end: argument parsing, text and JSON output, exit codes
+set(A8CLI_FRONTEND_SOURCES
+    ${A8CLI_SOURCE_DIR}/CliApp.cpp
+    ${A8CLI_SOURCE_DIR}/CliApp.h
+    ${A8CLI_SOURCE_DIR}/CliDebugLog.cpp)
+
+set(A8CLI_INCLUDE_DIRS
+    ${A8CLI_ROOT_DIR}/Source
+    ${A8CLI_SOURCE_DIR}
+    ${OOLIB_INCLUDE_DIR})
+
+set(A8CLI_COMPILE_DEFINITIONS
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    DONT_SET_USING_JUCE_NAMESPACE=1)
+
+# only non-GUI modules. JuceHeader.h includes just the linked modules, so any use of GUI code fails to compile
+set(A8CLI_LINK_LIBRARIES
+    A8ManagerBinaryData
+    juce::juce_audio_formats
+    juce::juce_data_structures
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)

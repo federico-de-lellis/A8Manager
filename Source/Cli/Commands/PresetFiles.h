@@ -1,0 +1,28 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+// reading preset files through the application's parser (Assimil8orPreset)
+namespace Cli
+{
+    struct LoadedPreset
+    {
+        juce::File file;
+        juce::ValueTree presetVT;      // a copy owned by the caller, safe to edit
+        juce::ValueTree parseErrorsVT; // ParseErrorList, with a ParseError child per problem
+        int fileNumber { 0 };          // from the file name, 0 when the name is not prstNNN.yml
+
+        bool hasParseErrors () const { return parseErrorsVT.getNumChildren () > 0; }
+    };
+
+    namespace PresetFiles
+    {
+        LoadedPreset load (juce::File presetFile);
+        // the preset files in folder, ordered by preset number
+        juce::Array<juce::File> findPresetFiles (juce::File folder);
+        juce::var getParseErrorList (const LoadedPreset& loadedPreset);
+        // a channel is written to the preset file only when its first zone has a sample
+        bool isChannelWritten (juce::ValueTree channelVT);
+        bool isZoneUsed (juce::ValueTree zoneVT);
+    }
+}

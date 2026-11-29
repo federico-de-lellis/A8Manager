@@ -347,6 +347,12 @@ add_custom_target(A8ManagerLicenses
     VERBATIM)
 add_dependencies(A8Manager A8ManagerLicenses)
 
+# a8cli, the command line tool. it shares the core code with the application, but none of the GUI
+option(A8MANAGER_BUILD_CLI "Build the a8cli command line tool" OFF)
+if(A8MANAGER_BUILD_CLI)
+    add_subdirectory(Source/Cli)
+endif()
+
 option(A8MANAGER_BUILD_TESTS "Build the parser/CV and stereo split regression probes" OFF)
 if(A8MANAGER_BUILD_TESTS)
     enable_testing()

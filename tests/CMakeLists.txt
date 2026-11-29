@@ -35,3 +35,31 @@ add_test(NAME ParserCvRegression COMMAND A8ManagerRegressionTests --parser-cv)
 add_test(NAME StereoSplitRegression COMMAND A8ManagerRegressionTests --stereo-split)
 add_test(NAME SampleStagingRegression COMMAND A8ManagerRegressionTests --sample-staging)
 set_tests_properties(ParserCvRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+
+# a8cli tests, when the command line tool is being built too
+if(A8MANAGER_BUILD_CLI)
+    include(../Source/Cli/A8CliSources.cmake)
+
+    juce_add_console_app(A8CliTests PRODUCT_NAME "A8Cli Tests")
+    juce_generate_juce_header(A8CliTests)
+    target_sources(A8CliTests PRIVATE
+        CliTests.cpp
+        ${A8CLI_FRONTEND_SOURCES}
+        ${A8CLI_COMMAND_SOURCES}
+        ${A8CLI_CORE_SOURCES})
+    target_include_directories(A8CliTests PRIVATE ${A8CLI_INCLUDE_DIRS})
+    target_compile_definitions(A8CliTests PRIVATE
+        ${A8CLI_COMPILE_DEFINITIONS}
+        A8_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test_data")
+    target_link_libraries(A8CliTests PRIVATE ${A8CLI_LINK_LIBRARIES})
+
+    add_test(NAME CliParams COMMAND A8CliTests --params)
+    add_test(NAME CliPresetRead COMMAND A8CliTests --preset-read)
+    add_test(NAME CliFrontEnd COMMAND A8CliTests --front-end)
+    # the built tool itself: the exit code and JSON shape an agent relies on
+    add_test(NAME CliSmokeJson COMMAND a8cli preset list "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/TestPreset" --json)
+    set_tests_properties(CliSmokeJson PROPERTIES PASS_REGULAR_EXPRESSION "\"schemaVersion\": 1")
+    add_test(NAME CliSmokeNotFound COMMAND a8cli preset show "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/prst999.yml")
+    set_tests_properties(CliSmokeNotFound PROPERTIES WILL_FAIL TRUE)
+    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
+endif()
