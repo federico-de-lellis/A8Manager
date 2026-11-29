@@ -23,6 +23,11 @@ Assimil8orPreset::Assimil8orPreset ()
 
 void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPropertiesVT)
 {
+    presetFile.replaceWithText (getFileContents (presetFile, presetPropertiesVT));
+}
+
+juce::String Assimil8orPreset::getFileContents (juce::File presetFile, juce::ValueTree presetPropertiesVT)
+{
     jassert (presetPropertiesVT.isValid ());
 
     PresetProperties presetPropertiesToWrite (presetPropertiesVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
@@ -137,9 +142,7 @@ void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPrope
         return true;
     });
 
-    // write data out to preset file
-    const auto stringToWrite { lines.joinIntoString ("\r\n") };
-    presetFile.replaceWithText (stringToWrite);
+    return lines.joinIntoString ("\r\n");
 }
 
 void Assimil8orPreset::write (juce::File presetFile)
