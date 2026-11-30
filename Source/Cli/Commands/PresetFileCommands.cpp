@@ -2,6 +2,8 @@
 #include "FileOps.h"
 #include "ParameterValues.h"
 #include "Assimil8or/FileTypeHelpers.h"
+#include "Assimil8or/PresetArchive.h"
+#include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 
@@ -328,6 +330,166 @@ namespace Cli
             fileChange.file = args.presetFile.getFullPathName ();
             fileChange.action = "trashed";
             result.changes.push_back (fileChange);
+            return result;
+        }
+
+        CommandResult exportArchive (const ExportArgs& args)
+        {
+            const juce::String commandName { "preset.export" };
+            if (! args.presetFile.existsAsFile ())
+                return notFound (commandName, "preset file", args.presetFile);
+            if (! args.archiveFile.getParentDirectory ().isDirectory ())
+                return notFound (commandName, "folder", args.archiveFile.getParentDirectory ());
+            if (! args.archiveFile.getFileExtension ().equalsIgnoreCase (".zip"))
+                return CommandResult::failure (commandName, ErrorCode::usage, "the archive file name must end in .zip");
+            if (args.archiveFile.exists () && ! args.overwrite)
+                return CommandResult::failure (commandName, ErrorCode::refused, args.archiveFile.getFileName () + " already exists. use --overwrite to replace it (the old file is moved to the trash)",
+                                               VarObject ().set ("file", args.archiveFile.getFullPathName ()));
+
+            const auto loadedPreset { PresetFiles::load (args.presetFile) };
+            if (loadedPreset.hasParseErrors () && ! args.writeOptions.allowParseErrors)
+                return PresetEdits::parseErrorFailure (commandName, loadedPreset);
+            if (const auto lostChanges { PresetEdits::diffPresets (loadedPreset.presetVT, PresetEdits::reparse (PresetEdits::render (args.presetFile, loadedPreset.presetVT))) };
+                ! lostChanges.empty () && ! args.writeOptions.allowDataLoss)
+            {
+                juce::StringArray lostPaths;
+                for (const auto& fieldChange : lostChanges)
+                    lostPaths.add (fieldChange.path);
+                return CommandResult::failure (commandName, ErrorCode::refused, "the preset can not be saved exactly as it was read. these values would change: " + lostPaths.joinIntoString (", ") +
+                                               ". use --allow-data-loss to export anyway");
+            }
+
+            // the samples the editor would include: those used by the preset that can be read
+            auto result { CommandResult::success (commandName, {}) };
+            AudioManager audioManager;
+            std::set<juce::File> sampleFiles;
+            juce::Array<juce::var> sampleList;
+            for (const auto& sampleName : getUsedSamples (loadedPreset.presetVT))
+            {
+                const auto sampleFile { args.presetFile.getParentDirectory ().getChildFile (sampleName) };
+                if (! sampleFile.existsAsFile () || audioManager.getReaderFor (sampleFile) == nullptr)
+                {
+                    result.warnings.add ("sample '" + sampleName + "' is missing or can not be read, so it is not in the archive");
+                    continue;
+                }
+                sampleFiles.insert (sampleFile);
+                sampleList.add (sampleName);
+            }
+
+            const auto archiveExisted { args.archiveFile.exists () };
+            if (! args.writeOptions.dryRun)
+            {
+                if (archiveExisted && ! FileOps::moveToTrash (args.archiveFile))
+                    return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not move the existing " + args.archiveFile.getFullPathName () + " to the trash");
+                PresetArchive::exportArchive (args.archiveFile, loadedPreset.presetVT.createCopy (), sampleFiles);
+                if (juce::ZipFile (args.archiveFile).getNumEntries () != static_cast<int> (sampleFiles.size ()) + 1)
+                    return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not write " + args.archiveFile.getFullPathName ());
+            }
+            FileChange fileChange;
+            fileChange.file = args.archiveFile.getFullPathName ();
+            fileChange.action = archiveExisted ? "replaced" : "created";
+            result.changes.push_back (fileChange);
+            result.data = VarObject ().set ("file", args.archiveFile.getFullPathName ()).set ("samples", sampleList);
+            return result;
+        }
+
+        CommandResult importArchive (const ImportArgs& args)
+        {
+            const juce::String commandName { "preset.import" };
+            if (! args.archiveFile.existsAsFile ())
+                return notFound (commandName, "archive", args.archiveFile);
+            if (! args.folder.isDirectory ())
+                return notFound (commandName, "folder", args.folder);
+
+            // check every entry before anything is extracted
+            juce::ZipFile archive (args.archiveFile);
+            auto numPresets { 0 };
+            juce::StringArray samplesToExtract;
+            juce::StringArray samplesAlreadyThere;
+            for (auto entryIndex { 0 }; entryIndex < archive.getNumEntries (); ++entryIndex)
+            {
+                const auto entryName { archive.getEntry (entryIndex)->filename };
+                if (entryName.endsWithIgnoreCase (".yml"))
+                {
+                    ++numPresets;
+                    continue;
+                }
+                if (entryName.containsAnyOf ("/\\") || entryName.contains ("..") || entryName.isEmpty ())
+                    return CommandResult::failure (commandName, ErrorCode::refused, "the archive contains '" + entryName + "', which is not a file name. only files at the top of the archive are imported");
+                const auto destinationFile { args.folder.getChildFile (entryName) };
+                if (destinationFile.exists ())
+                {
+                    std::unique_ptr<juce::InputStream> entryStream { archive.createStreamForEntry (entryIndex) };
+                    juce::FileInputStream existingStream (destinationFile);
+                    juce::MemoryBlock entryData;
+                    juce::MemoryBlock existingData;
+                    if (entryStream != nullptr)
+                        entryStream->readIntoMemoryBlock (entryData);
+                    if (existingStream.openedOk ())
+                        existingStream.readIntoMemoryBlock (existingData);
+                    if (entryStream == nullptr || entryData != existingData)
+                        return CommandResult::failure (commandName, ErrorCode::refused, "a different file named '" + entryName + "' is already in " + args.folder.getFullPathName () +
+                                                       ". samples are never overwritten. rename one of them first", VarObject ().set ("file", destinationFile.getFullPathName ()));
+                    samplesAlreadyThere.add (entryName);
+                    continue;
+                }
+                samplesToExtract.add (entryName);
+            }
+            if (numPresets == 0)
+                return CommandResult::failure (commandName, ErrorCode::invalidValue, args.archiveFile.getFileName () + " contains no preset (.yml) file");
+
+            auto presetNumber { args.number.value_or (0) };
+            if (args.number.has_value ())
+            {
+                if (const auto numberCheck { checkPresetNumber (commandName, presetNumber) }; ! numberCheck.isOk ())
+                    return numberCheck;
+            }
+            else if (const auto freeNumber { findFreePresetNumber (args.folder) }; freeNumber.has_value ())
+            {
+                presetNumber = freeNumber.value ();
+            }
+            else
+            {
+                return CommandResult::failure (commandName, ErrorCode::refused, args.folder.getFullPathName () + " already has " + juce::String (FileTypeHelpers::kMaxPresets) + " presets");
+            }
+            const auto existingFile { findExistingPresetFile (args.folder, presetNumber) };
+            const auto presetFile { existingFile.exists () ? existingFile : getPresetFile (args.folder, presetNumber) };
+            if (presetFile.exists () && ! args.overwrite)
+                return CommandResult::failure (commandName, ErrorCode::refused, presetFile.getFileName () + " already exists. use --overwrite to replace it, or --number to choose another number",
+                                               VarObject ().set ("file", presetFile.getFullPathName ()));
+
+            // a dry run extracts into a temporary folder
+            const auto extractFolder { args.writeOptions.dryRun ? juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("a8cli", "") : args.folder };
+            if (args.writeOptions.dryRun)
+                extractFolder.createDirectory ();
+            const juce::ScopeGuard removeTemporaryFolder { [&extractFolder, &args] () { if (args.writeOptions.dryRun) extractFolder.deleteRecursively (); } };
+            juce::ValueTree importedPresetVT;
+            PresetArchive::importArchive (args.archiveFile, extractFolder, false, [&importedPresetVT] (juce::ValueTree presetVT) { importedPresetVT = presetVT.createCopy (); });
+
+            auto result { CommandResult::success (commandName, {}) };
+            for (const auto& sampleName : samplesToExtract)
+            {
+                if (! extractFolder.getChildFile (sampleName).existsAsFile ())
+                    return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not extract '" + sampleName + "'");
+                FileChange fileChange;
+                fileChange.file = args.folder.getChildFile (sampleName).getFullPathName ();
+                fileChange.action = "created";
+                result.changes.push_back (fileChange);
+            }
+            if (numPresets > 1)
+                result.warnings.add (args.archiveFile.getFileName () + " contains " + juce::String (numPresets) + " presets. the last one was imported, as the editor does");
+
+            const auto writeResult { PresetEdits::writePresetFile (presetFile, importedPresetVT, args.overwrite, args.writeOptions) };
+            if (writeResult.errorCode != ErrorCode::none)
+                return fromWriteResult (commandName, writeResult);
+            result.changes.push_back (writeResult.fileChange);
+
+            juce::Array<juce::var> alreadyThereList;
+            for (const auto& sampleName : samplesAlreadyThere)
+                alreadyThereList.add (sampleName);
+            PresetProperties presetProperties (importedPresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+            result.data = VarObject ().set ("file", presetFile.getFullPathName ()).set ("number", presetNumber).set ("name", presetProperties.getName ())
+                                      .set ("samplesExtracted", samplesToExtract.size ()).set ("samplesAlreadyThere", alreadyThereList);
             return result;
         }
 

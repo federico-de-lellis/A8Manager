@@ -3,6 +3,9 @@
 #include "Cli/Commands/PresetCommands.h"
 #include "Cli/Commands/FileOps.h"
 #include "Cli/Commands/PresetFiles.h"
+#include "Cli/Commands/SampleCommands.h"
+#include "Cli/Commands/ZoneCommands.h"
+#include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include <iostream>
 #include <sstream>
@@ -683,6 +686,290 @@ namespace
         require (cliApp.run ({ "preset", "apply", presetPath, "--patch", "-" }, badOut, badErr, badInput) == 4, "invalid JSON should exit with 4");
     }
 
+    ////////////////////////////////////////////////////////////////////
+    // samples
+    ////////////////////////////////////////////////////////////////////
+    // a short test signal in any format JUCE writes
+    void writeAudio (juce::File file, juce::AudioFormat& format, int bitsPerSample, int numChannels, int numSamples = 4800)
+    {
+        juce::AudioBuffer<float> buffer (numChannels, numSamples);
+        for (auto channel { 0 }; channel < numChannels; ++channel)
+            for (auto sampleIndex { 0 }; sampleIndex < numSamples; ++sampleIndex)
+                buffer.setSample (channel, sampleIndex, 0.5f * std::sin (0.05f * static_cast<float> (sampleIndex) * static_cast<float> (channel + 1)));
+        file.deleteFile ();
+        std::unique_ptr<juce::OutputStream> stream { file.createOutputStream () };
+        require (stream != nullptr, "could not create " + file.getFullPathName ());
+        auto writer { format.createWriterFor (stream, juce::AudioFormatWriterOptions {}.withSampleRate (48000.0).withNumChannels (numChannels).withBitsPerSample (bitsPerSample)) };
+        require (writer != nullptr && writer->writeFromAudioSampleBuffer (buffer, 0, numSamples), "could not write " + file.getFullPathName ());
+    }
+
+    void writeFloatWav (juce::File file, int numChannels = 2)
+    {
+        juce::WavAudioFormat format;
+        writeAudio (file, format, 32, numChannels);
+    }
+
+    void writeIntegerWav (juce::File file, int numChannels)
+    {
+        juce::WavAudioFormat format;
+        writeAudio (file, format, 16, numChannels);
+    }
+
+    void writeAiff (juce::File file)
+    {
+        juce::AiffAudioFormat format;
+        writeAudio (file, format, 16, 1);
+    }
+
+    juce::var showZone (juce::File presetFile, int channel, int zone, const juce::String& parameter)
+    {
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = presetFile;
+        showArgs.includeDefaults = true;
+        showArgs.channel = channel;
+        return Cli::PresetCommands::show (showArgs).data ["channels"][0]["zones"][zone - 1]["parameters"][juce::Identifier (parameter)];
+    }
+
+    juce::var showChannel (juce::File presetFile, int channel, const juce::String& parameter)
+    {
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = presetFile;
+        showArgs.includeDefaults = true;
+        showArgs.channel = channel;
+        return Cli::PresetCommands::show (showArgs).data ["channels"][0]["parameters"][juce::Identifier (parameter)];
+    }
+
+    void testSampleInfo ()
+    {
+        TestDataFixture fixture;
+        const auto info { Cli::SampleCommands::info ({ fixture.data.getChildFile ("TestPreset/1.wav") }) };
+        const auto sample { info.data ["samples"][0] };
+        require (info.isOk () && static_cast<bool> (sample ["assimil8orReady"]) && static_cast<int> (sample ["channels"]) == 1 && static_cast<int> (sample ["bitsPerSample"]) == 24, "1.wav should be a ready 24-bit mono sample");
+
+        writeFloatWav (fixture.other.getChildFile ("float.wav"));
+        const auto floatSample { Cli::SampleCommands::info ({ fixture.other.getChildFile ("float.wav") }).data ["samples"][0] };
+        require (! static_cast<bool> (floatSample ["assimil8orReady"]) && floatSample ["problems"][0].toString ().contains ("floating point"), "a float WAV should not be ready");
+
+        const auto folder { Cli::SampleCommands::info ({ fixture.data.getChildFile ("TestPreset") }) };
+        require (folder.isOk () && folder.data ["samples"].size () == 14, "TestPreset has 14 samples, found " + juce::String (folder.data ["samples"].size ()));
+    }
+
+    void testSampleAssign ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst069.yml") };
+        writeIntegerWav (fixture.other.getChildFile ("kick.wav"), 1);
+        writeIntegerWav (fixture.other.getChildFile ("pad.wav"), 2);
+        Cli::SampleCommands::AssignArgs assignArgs;
+        assignArgs.presetFile = presetFile;
+        assignArgs.channel = 3;
+        assignArgs.zone = 1;
+        assignArgs.files = { fixture.other.getChildFile ("kick.wav"), fixture.other.getChildFile ("pad.wav") };
+
+        // a dry run copies nothing and leaves the preset alone
+        const auto originalText { readFile (presetFile) };
+        assignArgs.writeOptions = writeOptions (true);
+        const auto dryRun { Cli::SampleCommands::assign (assignArgs) };
+        require (dryRun.isOk () && dryRun.changes.size () == 3, "dry run should report two copies and the preset: " + dryRun.errorMessage);
+        require (readFile (presetFile) == originalText && ! fixture.data.getChildFile ("TestPreset/kick.wav").exists (), "dry run changed files");
+
+        assignArgs.writeOptions = writeOptions ();
+        const auto assigned { Cli::SampleCommands::assign (assignArgs) };
+        require (assigned.isOk (), "assign failed: " + assigned.errorMessage);
+        require (Cli::FileOps::haveSameContents (fixture.other.getChildFile ("pad.wav"), fixture.data.getChildFile ("TestPreset/pad.wav")), "pad.wav was not copied exactly");
+        require (showZone (presetFile, 3, 1, "Sample").toString () == "kick.wav" && showZone (presetFile, 3, 2, "Sample").toString () == "pad.wav", "the samples were not assigned in order");
+        require (juce::exactlyEqual (static_cast<double> (showZone (presetFile, 3, 2, "MinVoltage")), -5.0), "the last zone's minimum voltage should be -5");
+        // a stereo sample makes the next channel its right side, as the editor does
+        require (static_cast<int> (showChannel (presetFile, 4, "ChannelMode")) == 2 && showZone (presetFile, 4, 2, "Sample").toString () == "pad.wav" &&
+                 static_cast<int> (showZone (presetFile, 4, 2, "Side")) == 1, "channel 4 should be the right side of pad.wav");
+
+        assignArgs.channel = 4;
+        require (Cli::SampleCommands::assign (assignArgs).errorCode == Cli::ErrorCode::refused, "the right side of a stereo pair can not be assigned to");
+        assignArgs.channel = 5;
+        assignArgs.zone = 8;
+        require (Cli::SampleCommands::assign (assignArgs).errorCode == Cli::ErrorCode::valueOutOfRange, "two samples do not fit from zone 8");
+    }
+
+    void testSampleAssignNeverOverwrites ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst069.yml") };
+        const auto originalText { readFile (presetFile) };
+        // a different file called 1.wav is not copied over the preset folder's 1.wav
+        writeIntegerWav (fixture.other.getChildFile ("1.wav"), 1);
+        Cli::SampleCommands::AssignArgs assignArgs;
+        assignArgs.presetFile = presetFile;
+        assignArgs.channel = 2;
+        assignArgs.zone = 1;
+        assignArgs.files = { fixture.other.getChildFile ("1.wav") };
+        require (Cli::SampleCommands::assign (assignArgs).errorCode == Cli::ErrorCode::refused, "a different sample with the same name should be refused");
+        require (readFile (presetFile) == originalText, "the refused assignment changed the preset");
+
+        // a sample in the preset folder that has to be converted is only replaced with --replace
+        writeFloatWav (fixture.data.getChildFile ("TestPreset/float.wav"));
+        assignArgs.files = { fixture.data.getChildFile ("TestPreset/float.wav") };
+        require (Cli::SampleCommands::assign (assignArgs).errorCode == Cli::ErrorCode::refused, "converting a sample in the preset folder needs --replace");
+    }
+
+    void testSampleConvert ()
+    {
+        TestDataFixture fixture;
+        AudioManager audioManager;
+        const auto floatFile { fixture.data.getChildFile ("TestPreset/float.wav") };
+        writeFloatWav (floatFile);
+        Cli::SampleCommands::ConvertArgs convertArgs;
+        convertArgs.files = { floatFile };
+        require (Cli::SampleCommands::convert (convertArgs).errorCode == Cli::ErrorCode::refused, "converting in place needs --replace");
+        convertArgs.outputFolder = fixture.other;
+        require (Cli::SampleCommands::convert (convertArgs).isOk () && audioManager.isAssimil8orSupportedAudioFile (fixture.other.getChildFile ("float.wav")), "--out-folder did not convert");
+        require (! audioManager.isAssimil8orSupportedAudioFile (floatFile), "the original should not change");
+
+        // an .aif in the preset folder: --replace trashes it, and presets that used it now use the .wav
+        const auto aiffFile { fixture.data.getChildFile ("TestPreset/tone.aif") };
+        writeAiff (aiffFile);
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst069.yml") };
+        require (Cli::PresetCommands::set ({ presetFile, { { "channel.2.zone.1.Sample", "tone.aif" } }, writeOptions () }).isOk (), "could not set up the preset");
+        Cli::SampleCommands::ConvertArgs replaceArgs;
+        replaceArgs.files = { aiffFile };
+        replaceArgs.replace = true;
+        const auto replaced { Cli::SampleCommands::convert (replaceArgs) };
+        require (replaced.isOk (), "convert --replace failed: " + replaced.errorMessage);
+        require (! aiffFile.exists () && fixture.getNumTrashed () == 1 && audioManager.isAssimil8orSupportedAudioFile (fixture.data.getChildFile ("TestPreset/tone.wav")), "the .aif should be trashed and a .wav made");
+        require (showZone (presetFile, 2, 1, "Sample").toString () == "tone.wav", "the preset should now use tone.wav");
+    }
+
+    void testSplitAndMix ()
+    {
+        TestDataFixture fixture;
+        const auto stereoFile { fixture.other.getChildFile ("pad.wav") };
+        writeIntegerWav (stereoFile, 2);
+        require (Cli::SampleCommands::splitStereo ({ stereoFile, false, false }).isOk (), "split failed");
+        AudioManager audioManager;
+        for (const auto suffix : { "-L", "-R" })
+        {
+            auto reader { audioManager.getReaderFor (fixture.other.getChildFile (juce::String ("pad") + suffix + ".wav")) };
+            require (reader != nullptr && reader->numChannels == 1 && reader->lengthInSamples == 4800, juce::String ("pad") + suffix + ".wav is not a mono copy");
+        }
+        require (Cli::SampleCommands::splitStereo ({ stereoFile, false, false }).errorCode == Cli::ErrorCode::refused, "existing outputs need --overwrite");
+        require (Cli::SampleCommands::splitStereo ({ stereoFile, true, false }).isOk () && fixture.getNumTrashed () == 2, "--overwrite should trash the old outputs");
+        require (Cli::SampleCommands::mixToMono ({ stereoFile, false, false }).isOk () && fixture.other.getChildFile ("pad-mono.wav").existsAsFile (), "mix to mono failed");
+        writeIntegerWav (fixture.other.getChildFile ("mono.wav"), 1);
+        require (Cli::SampleCommands::splitStereo ({ fixture.other.getChildFile ("mono.wav"), false, false }).errorCode == Cli::ErrorCode::invalidValue, "a mono file can not be split");
+    }
+
+    void testImportAndUnused ()
+    {
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("TestPreset") };
+        writeIntegerWav (fixture.other.getChildFile ("new.wav"), 1);
+        writeAiff (fixture.other.getChildFile ("old.aif"));
+        const auto imported { Cli::SampleCommands::importSamples ({ folder, { fixture.other.getChildFile ("new.wav"), fixture.other.getChildFile ("old.aif") }, false }) };
+        require (imported.isOk () && folder.getChildFile ("new.wav").existsAsFile () && folder.getChildFile ("old.wav").existsAsFile (), "import should copy new.wav and convert old.aif");
+        require (fixture.other.getChildFile ("old.aif").existsAsFile (), "the imported source should be left alone");
+        writeIntegerWav (fixture.other.getChildFile ("new.wav"), 2);
+        require (Cli::SampleCommands::importSamples ({ folder, { fixture.other.getChildFile ("new.wav") }, false }).errorCode == Cli::ErrorCode::refused, "a different file with the same name should be refused");
+
+        const auto unused { Cli::SampleCommands::unused ({ folder, false, false }) };
+        juce::StringArray unusedNames;
+        for (const auto& file : *unused.data ["unused"].getArray ())
+            unusedNames.add (juce::File (file.toString ()).getFileName ());
+        require (unusedNames.contains ("new.wav") && unusedNames.contains ("808 Claps.wav") && ! unusedNames.contains ("1.wav"), "unused samples are wrong: " + unusedNames.joinIntoString (", "));
+        require (Cli::SampleCommands::unused ({ folder, true, false }).isOk () && fixture.getNumTrashed () == unusedNames.size () && ! folder.getChildFile ("new.wav").exists (), "--trash should trash every unused sample");
+        require (folder.getChildFile ("1.wav").existsAsFile (), "a used sample was removed");
+    }
+
+    ////////////////////////////////////////////////////////////////////
+    // zones
+    ////////////////////////////////////////////////////////////////////
+    Cli::CommandResult runZone (juce::File presetFile, Cli::ZoneCommands::Operation operation, int channel, int zone, int count = 0, bool allowDataLoss = false)
+    {
+        Cli::ZoneCommands::ZoneArgs zoneArgs;
+        zoneArgs.presetFile = presetFile;
+        zoneArgs.operation = operation;
+        zoneArgs.channel = channel;
+        zoneArgs.zone = zone;
+        zoneArgs.count = count;
+        zoneArgs.writeOptions = writeOptions ();
+        zoneArgs.writeOptions.allowDataLoss = allowDataLoss;
+        return Cli::ZoneCommands::run (zoneArgs);
+    }
+
+    void testZoneDeleteAndDuplicate ()
+    {
+        TestDataFixture fixture;
+        // TestPreset/prst001.yml uses 1.wav to 8.wav in channel 1's eight zones
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst001.yml") };
+        using Operation = Cli::ZoneCommands::Operation;
+        require (runZone (presetFile, Operation::duplicate, 1, 3).errorCode == Cli::ErrorCode::refused, "duplicating in a full channel should be refused");
+        const auto deleted { runZone (presetFile, Operation::remove, 1, 3) };
+        require (deleted.isOk () && showZone (presetFile, 1, 3, "Sample").toString () == "4.wav" && showZone (presetFile, 1, 8, "Sample").toString ().isEmpty (), "zone 3 was not deleted");
+        const auto duplicated { runZone (presetFile, Operation::duplicate, 1, 2) };
+        require (duplicated.isOk () && showZone (presetFile, 1, 2, "Sample").toString () == "2.wav" && showZone (presetFile, 1, 3, "Sample").toString () == "2.wav", "zone 2 was not duplicated");
+        const auto top { static_cast<double> (showZone (presetFile, 1, 1, "MinVoltage")) };
+        const auto bottom { static_cast<double> (showZone (presetFile, 1, 3, "MinVoltage")) };
+        const auto middle { static_cast<double> (showZone (presetFile, 1, 2, "MinVoltage")) };
+        require (middle < top && middle > bottom, "the duplicate's voltage should be between its neighbours");
+        require (runZone (presetFile, Operation::duplicate, 1, 1).errorCode == Cli::ErrorCode::refused, "zone 1 can not be duplicated");
+    }
+
+    void testZoneFlipExplodeClear ()
+    {
+        TestDataFixture fixture;
+        using Operation = Cli::ZoneCommands::Operation;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst001.yml") };
+        const auto firstVoltage { showZone (presetFile, 1, 1, "MinVoltage") };
+        require (runZone (presetFile, Operation::flip, 1, 1, 3).isOk (), "flip failed");
+        require (showZone (presetFile, 1, 1, "Sample").toString () == "3.wav" && showZone (presetFile, 1, 3, "Sample").toString () == "1.wav", "flip did not reverse the zones");
+        require (showZone (presetFile, 1, 1, "MinVoltage") == firstVoltage, "flipping should keep each position's voltage");
+        require (runZone (presetFile, Operation::flip, 1, 7, 3).errorCode == Cli::ErrorCode::valueOutOfRange, "only 2 zones can be flipped from zone 7");
+
+        // TestPreset/prst069.yml has one zone, using 67.wav
+        const auto singleFile { fixture.data.getChildFile ("TestPreset/prst069.yml") };
+        require (runZone (singleFile, Operation::explode, 1, 1, 4).isOk (), "explode failed");
+        AudioManager audioManager;
+        const auto length { audioManager.getReaderFor (fixture.data.getChildFile ("TestPreset/67.wav"))->lengthInSamples };
+        require (showZone (singleFile, 1, 4, "Sample").toString () == "67.wav" && static_cast<juce::int64> (showZone (singleFile, 1, 4, "SampleStart")) == 3 * (length / 4), "explode did not slice the sample");
+        require (juce::exactlyEqual (static_cast<double> (showZone (singleFile, 1, 4, "MinVoltage")), -5.0), "the last slice should be at -5V");
+        require (runZone (singleFile, Operation::explode, 1, 2, 2).errorCode == Cli::ErrorCode::refused, "exploding over used zones needs --allow-data-loss");
+
+        require (runZone (singleFile, Operation::clear, 1, 0).isOk () && showZone (singleFile, 1, 1, "Sample").toString ().isEmpty (), "clear did not delete the zones");
+        require (runZone (singleFile, Operation::remove, 1, 1).errorCode == Cli::ErrorCode::refused, "an empty zone can not be deleted");
+    }
+
+    ////////////////////////////////////////////////////////////////////
+    // archives
+    ////////////////////////////////////////////////////////////////////
+    void testExportAndImport ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst001.yml") };
+        const auto archiveFile { fixture.root.getChildFile ("kit.zip") };
+        const auto exported { Cli::PresetCommands::exportArchive ({ presetFile, archiveFile, false, writeOptions () }) };
+        require (exported.isOk () && juce::ZipFile (archiveFile).getNumEntries () == 9, "the archive should hold the preset and 8 samples");
+        require (Cli::PresetCommands::exportArchive ({ presetFile, archiveFile, false, writeOptions () }).errorCode == Cli::ErrorCode::refused, "an existing archive needs --overwrite");
+
+        Cli::PresetCommands::ImportArgs importArgs;
+        importArgs.archiveFile = archiveFile;
+        importArgs.folder = fixture.other;
+        importArgs.writeOptions = writeOptions (true);
+        require (Cli::PresetCommands::importArchive (importArgs).isOk () && fixture.other.getNumberOfChildFiles (juce::File::findFiles) == 0, "a dry run import wrote files");
+        importArgs.writeOptions = writeOptions ();
+        const auto imported { Cli::PresetCommands::importArchive (importArgs) };
+        require (imported.isOk (), "import failed: " + imported.errorMessage);
+        const auto importedFile { fixture.other.getChildFile ("prst001.yml") };
+        require (Cli::PresetCommands::diff ({ presetFile, importedFile }).data ["identical"], "the imported preset differs");
+        for (auto sampleNumber { 1 }; sampleNumber <= 8; ++sampleNumber)
+            require (Cli::FileOps::haveSameContents (fixture.data.getChildFile ("TestPreset/" + juce::String (sampleNumber) + ".wav"), fixture.other.getChildFile (juce::String (sampleNumber) + ".wav")),
+                     juce::String (sampleNumber) + ".wav was not extracted exactly");
+
+        const auto again { Cli::PresetCommands::importArchive (importArgs) };
+        require (again.isOk () && static_cast<int> (again.data ["number"]) == 2 && again.data ["samplesAlreadyThere"].size () == 8, "a second import should use the next number and the samples already there");
+
+        writeIntegerWav (fixture.other.getChildFile ("5.wav"), 2);
+        require (Cli::PresetCommands::importArchive (importArgs).errorCode == Cli::ErrorCode::refused && ! fixture.other.getChildFile ("prst003.yml").exists (),
+                 "an import that would overwrite a different sample should be refused");
+    }
+
 }
 
 int main (int argc, char** argv)
@@ -691,7 +978,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files");
+        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives");
         const juce::String selection { argv [1] };
         if (selection == "--params")
             runTests ("params", { { "params list covers every parameter", testParamsListCoversEveryParameter },
@@ -730,6 +1017,18 @@ int main (int argc, char** argv)
                                         { "copy in the same folder", testCopyInSameFolderUsesNextNumber },
                                         { "move and swap", testMoveAndSwap },
                                         { "delete and diff", testDeleteAndDiff } });
+        else if (selection == "--samples")
+            runTests ("samples", { { "sample info", testSampleInfo },
+                                   { "sample assign", testSampleAssign },
+                                   { "sample assign never overwrites", testSampleAssignNeverOverwrites },
+                                   { "sample convert", testSampleConvert },
+                                   { "split stereo and mix to mono", testSplitAndMix },
+                                   { "sample import and unused", testImportAndUnused } });
+        else if (selection == "--zones")
+            runTests ("zones", { { "zone delete and duplicate", testZoneDeleteAndDuplicate },
+                                 { "zone flip, explode, and clear", testZoneFlipExplodeClear } });
+        else if (selection == "--archives")
+            runTests ("archives", { { "export and import", testExportAndImport } });
         else
             require (false, "Unknown test selection: " + selection);
     }

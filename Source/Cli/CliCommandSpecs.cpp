@@ -4,6 +4,8 @@
 #include "Commands/ParamsCommands.h"
 #include "Commands/PresetCommands.h"
 #include "Commands/PresetPath.h"
+#include "Commands/SampleCommands.h"
+#include "Commands/ZoneCommands.h"
 
 // the commands the command line tool offers: their arguments, how they call the command layer, and how their results
 // are printed as text
@@ -146,6 +148,39 @@ namespace Cli
                 const auto path { difference ["path"].toString () };
                 writeLine (out, "  " + path + ": " + formatPathValue (path, difference ["first"]) + " | " + formatPathValue (path, difference ["second"]));
             }
+        }
+
+        void printSampleInfo (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            for (const auto& sample : *result.data ["samples"].getArray ())
+            {
+                juce::String line { sample ["name"].toString () };
+                if (sample.hasProperty ("format"))
+                    line += "  " + sample ["sampleType"].toString () + " " + sample ["bitsPerSample"].toString () + "-bit " +
+                            juce::String (static_cast<double> (sample ["sampleRate"]) / 1000.0, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + " kHz " +
+                            (static_cast<int> (sample ["channels"]) == 1 ? juce::String ("mono") : static_cast<int> (sample ["channels"]) == 2 ? juce::String ("stereo") : sample ["channels"].toString () + " channels") +
+                            ", " + juce::String (static_cast<double> (sample ["seconds"]), 2) + " s";
+                line += static_cast<bool> (sample ["assimil8orReady"]) ? "  ready" : "  NOT READY";
+                writeLine (out, line);
+                for (const auto& problem : *sample ["problems"].getArray ())
+                    writeLine (out, "    " + problem.toString ());
+                if (globalOptions.verbose)
+                    writeLine (out, "    " + sample ["file"].toString ());
+            }
+        }
+
+        void printUnusedSamples (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            if (! result.changes.empty ())
+            {
+                printChanges (result, globalOptions, out);
+                return;
+            }
+            const auto& unusedList { *result.data ["unused"].getArray () };
+            if (unusedList.isEmpty ())
+                writeLine (out, "every sample is used by a preset");
+            for (const auto& file : unusedList)
+                writeLine (out, juce::File (file.toString ()).getFileName ());
         }
 
         ////////////////////////////////////////////////////////////////////
@@ -348,11 +383,136 @@ namespace Cli
                  return PresetCommands::deletePreset ({ getFileArgument (parsedArgs.positionals [0]), globalOptions.dryRun });
              }, printChanges);
 
+        add ("preset", "export", "<preset-file> <archive.zip> [--overwrite]", "write a preset and the samples it uses into a zip file, as the editor's export does",
+             {}, { "--overwrite", "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return PresetCommands::exportArchive ({ getFileArgument (parsedArgs.positionals [0]), getFileArgument (parsedArgs.positionals [1]),
+                                                         parsedArgs.hasFlag ("--overwrite"), getWriteOptions (parsedArgs, globalOptions) });
+             }, printChanges);
+
+        add ("preset", "import", "<archive.zip> <folder> [--number N] [--overwrite]",
+             "add the preset in a zip file to a folder, with its samples. samples already there must be the same file",
+             { "--number" }, { "--overwrite", "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 PresetCommands::ImportArgs importArgs;
+                 importArgs.archiveFile = getFileArgument (parsedArgs.positionals [0]);
+                 importArgs.folder = getFileArgument (parsedArgs.positionals [1]);
+                 CommandResult error;
+                 if (! getNumberOption (parsedArgs, "--number", "preset.import", importArgs.number, error))
+                     return error;
+                 importArgs.overwrite = parsedArgs.hasFlag ("--overwrite");
+                 importArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return PresetCommands::importArchive (importArgs);
+             }, printChanges);
+
         add ("preset", "diff", "<preset-file> <preset-file>", "list the parameters that differ between two presets", {}, {}, 2, 2,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
              {
                  return PresetCommands::diff ({ getFileArgument (parsedArgs.positionals [0]), getFileArgument (parsedArgs.positionals [1]) });
              }, printPresetDiff);
+
+        add ("sample", "info", "<file|folder>", "show the format of a sample, or of every sample in a folder, and whether the Assimil8or can play it", {}, {}, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 return SampleCommands::info ({ getFileArgument (parsedArgs.positionals [0]) });
+             }, printSampleInfo);
+
+        add ("sample", "assign", "<preset-file> <channel> <zone> <file> [<file> ...] [--replace]",
+             "assign samples to zones as the editor does: copied (or converted) into the preset folder, stereo set up, minimum voltages spread",
+             {}, { "--replace", "--allow-parse-errors", "--allow-data-loss" }, 4, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const auto channel { parseInteger (parsedArgs.positionals [1]) };
+                 const auto zone { parseInteger (parsedArgs.positionals [2]) };
+                 if (! channel.has_value () || ! zone.has_value ())
+                     return usageError ("sample.assign", "the channel and zone must be numbers");
+                 SampleCommands::AssignArgs assignArgs;
+                 assignArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 assignArgs.channel = channel.value ();
+                 assignArgs.zone = zone.value ();
+                 for (auto argIndex { 3 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                     assignArgs.files.add (getFileArgument (parsedArgs.positionals [argIndex]));
+                 assignArgs.replace = parsedArgs.hasFlag ("--replace");
+                 assignArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return SampleCommands::assign (assignArgs);
+             }, printChanges);
+
+        add ("sample", "convert", "<file> [<file> ...] [--out-folder FOLDER] [--replace]",
+             "convert to a format the Assimil8or plays. --replace trashes the original and updates the presets in its folder",
+             { "--out-folder" }, { "--replace", "--allow-parse-errors", "--allow-data-loss" }, 1, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 SampleCommands::ConvertArgs convertArgs;
+                 for (const auto& path : parsedArgs.positionals)
+                     convertArgs.files.add (getFileArgument (path));
+                 if (const auto outputFolder { parsedArgs.getOption ("--out-folder") }; outputFolder.has_value ())
+                     convertArgs.outputFolder = getFileArgument (outputFolder.value ());
+                 convertArgs.replace = parsedArgs.hasFlag ("--replace");
+                 convertArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return SampleCommands::convert (convertArgs);
+             }, printChanges);
+
+        add ("sample", "split-stereo", "<file> [--overwrite]", "write the sides of a stereo file as <name>-L.wav and <name>-R.wav", {}, { "--overwrite" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return SampleCommands::splitStereo ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--overwrite"), globalOptions.dryRun });
+             }, printChanges);
+
+        add ("sample", "mix-mono", "<file> [--overwrite]", "mix a stereo file to <name>-mono.wav", {}, { "--overwrite" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return SampleCommands::mixToMono ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--overwrite"), globalOptions.dryRun });
+             }, printChanges);
+
+        add ("sample", "import", "<folder> <file> [<file> ...]", "copy (or convert) samples into a folder. existing files are never overwritten", {}, {}, 2, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 SampleCommands::ImportArgs importArgs;
+                 importArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 for (auto argIndex { 1 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                     importArgs.files.add (getFileArgument (parsedArgs.positionals [argIndex]));
+                 importArgs.dryRun = globalOptions.dryRun;
+                 return SampleCommands::importSamples (importArgs);
+             }, printChanges);
+
+        add ("sample", "unused", "<folder> [--trash]", "list the samples no preset in the folder uses. --trash moves them to the trash", {}, { "--trash" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return SampleCommands::unused ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--trash"), globalOptions.dryRun });
+             }, printUnusedSamples);
+
+        // the zone tools
+        auto addZoneCommand = [&add] (ZoneCommands::Operation operation, juce::String verb, juce::String arguments, juce::String summary, bool takesZone, bool takesCount)
+        {
+            const auto numArguments { 2 + (takesZone ? 1 : 0) + (takesCount ? 1 : 0) };
+            add ("zone", verb, arguments, summary, {}, { "--allow-parse-errors", "--allow-data-loss" }, numArguments, numArguments,
+                 [operation, verb, takesZone, takesCount] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+                 {
+                     ZoneCommands::ZoneArgs zoneArgs;
+                     zoneArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                     zoneArgs.operation = operation;
+                     std::vector<std::optional<int>> numbers;
+                     for (auto argIndex { 1 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                         numbers.push_back (parseInteger (parsedArgs.positionals [argIndex]));
+                     for (const auto& number : numbers)
+                         if (! number.has_value ())
+                             return usageError ("zone." + verb, "the channel, zone, and count must be numbers");
+                     zoneArgs.channel = numbers [0].value ();
+                     if (takesZone)
+                         zoneArgs.zone = numbers [1].value ();
+                     if (takesCount)
+                         zoneArgs.count = numbers [2].value ();
+                     zoneArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                     return ZoneCommands::run (zoneArgs);
+                 }, printChanges);
+        };
+        addZoneCommand (ZoneCommands::Operation::remove, "delete", "<preset-file> <channel> <zone>", "delete a zone; the zones after it move up", true, false);
+        addZoneCommand (ZoneCommands::Operation::duplicate, "duplicate", "<preset-file> <channel> <zone>", "insert a copy of zone 2-7 before it, between its neighbours' voltages", true, false);
+        addZoneCommand (ZoneCommands::Operation::explode, "explode", "<preset-file> <channel> <zone> <count>", "slice a zone's sample into count zones", true, true);
+        addZoneCommand (ZoneCommands::Operation::flip, "flip", "<preset-file> <channel> <zone> <count>", "reverse the order of count zones; minimum voltages stay in place", true, true);
+        addZoneCommand (ZoneCommands::Operation::clear, "clear", "<preset-file> <channel>", "delete every zone of a channel", false, false);
 
         return commandSpecs;
     }

@@ -9,16 +9,35 @@ namespace Cli
 {
     namespace PresetEdits
     {
-        std::vector<FieldChange> diffPresets (juce::ValueTree oldPresetVT, juce::ValueTree newPresetVT)
+        namespace
         {
+            const auto kRoundingTolerance { 1e-5 }; // the writer keeps about six significant digits
+        }
+
+        std::vector<FieldChange> diffPresets (juce::ValueTree oldPresetVT, juce::ValueTree newPresetVT, double tolerance)
+        {
+            auto areNear = [tolerance] (double first, double second)
+            {
+                return std::abs (first - second) <= tolerance * std::max (1.0, std::max (std::abs (first), std::abs (second)));
+            };
             std::vector<FieldChange> fieldChanges;
-            auto compare = [&fieldChanges, &oldPresetVT, &newPresetVT] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex)
+            auto compare = [&fieldChanges, &oldPresetVT, &newPresetVT, &areNear, tolerance] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex)
             {
                 const ParameterTarget target { &parameterInfo, channelIndex, zoneIndex };
                 const auto oldValue { parameterInfo.getValue (target.getSection (oldPresetVT)) };
                 const auto newValue { parameterInfo.getValue (target.getSection (newPresetVT)) };
-                if (! ParameterValues::areEqual (parameterInfo, oldValue, newValue))
-                    fieldChanges.push_back ({ target.getPath (), oldValue, newValue });
+                if (ParameterValues::areEqual (parameterInfo, oldValue, newValue))
+                    return;
+                if (tolerance > 0.0)
+                {
+                    if ((parameterInfo.type == ParameterType::real || parameterInfo.type == ParameterType::loopLength) && ! oldValue.isVoid () && ! newValue.isVoid () &&
+                        areNear (static_cast<double> (oldValue), static_cast<double> (newValue)))
+                        return;
+                    if (parameterInfo.type == ParameterType::cvInputAndAmount && oldValue ["input"] == newValue ["input"] &&
+                        areNear (static_cast<double> (oldValue ["amount"]), static_cast<double> (newValue ["amount"])))
+                        return;
+                }
+                fieldChanges.push_back ({ target.getPath (), oldValue, newValue });
             };
 
             for (const auto& parameterInfo : ParameterSchema::getParameters ())
@@ -227,6 +246,48 @@ namespace Cli
                 if (presetFile.loadFileAsString () != newText)
                     return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not write " + presetFile.getFullPathName (),
                                                    VarObject ().set ("file", presetFile.getFullPathName ()));
+            }
+            return result;
+        }
+
+        CommandResult saveEditedPreset (const juce::String& commandName, juce::File presetFile, juce::ValueTree originalPresetVT, juce::ValueTree editedPresetVT,
+                                        const WriteOptions& writeOptions, std::vector<FileChange> extraChanges)
+        {
+            const auto oldText { presetFile.existsAsFile () ? presetFile.loadFileAsString () : juce::String () };
+            const auto newText { render (presetFile, editedPresetVT) };
+            const auto savedPresetVT { reparse (newText) };
+            // computed values (ie. minimum voltages spread over zones) are rounded a little when written, which is not a loss
+            if (const auto lostChanges { diffPresets (editedPresetVT, savedPresetVT, kRoundingTolerance) }; ! lostChanges.empty () && ! writeOptions.allowDataLoss)
+            {
+                juce::Array<juce::var> lostList;
+                juce::StringArray lostPaths;
+                for (const auto& fieldChange : lostChanges)
+                {
+                    lostPaths.add (fieldChange.path);
+                    lostList.add (VarObject ().set ("path", fieldChange.path).set ("edited", fieldChange.oldValue).set ("saved", fieldChange.newValue));
+                }
+                return CommandResult::failure (commandName, ErrorCode::refused, "the edited preset can not be saved exactly. these values would change: " + lostPaths.joinIntoString (", ") +
+                                               ". use --allow-data-loss to save anyway", VarObject ().set ("file", presetFile.getFullPathName ()).set ("unsavedChanges", lostList));
+            }
+
+            const auto fieldChanges { diffPresets (originalPresetVT, savedPresetVT) };
+            auto result { CommandResult::success (commandName, VarObject ().set ("file", presetFile.getFullPathName ()).set ("changed", ! fieldChanges.empty ())) };
+            result.changes = extraChanges;
+            if (fieldChanges.empty ())
+                return result;
+
+            FileChange fileChange;
+            fileChange.file = presetFile.getFullPathName ();
+            fileChange.action = "modified";
+            fileChange.fields = fieldChanges;
+            fileChange.textDiff = makeTextDiff (oldText, newText);
+            result.changes.push_back (fileChange);
+            if (! writeOptions.dryRun)
+            {
+                Assimil8orPreset assimil8orPreset;
+                assimil8orPreset.write (presetFile, editedPresetVT.createCopy ());
+                if (presetFile.loadFileAsString () != newText)
+                    return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not write " + presetFile.getFullPathName (), VarObject ().set ("file", presetFile.getFullPathName ()));
             }
             return result;
         }

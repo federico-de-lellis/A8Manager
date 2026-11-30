@@ -25,7 +25,8 @@ namespace Cli
     namespace PresetEdits
     {
         // every parameter whose value differs between two presets, as paths (ie. channel.3.Pitch)
-        std::vector<FieldChange> diffPresets (juce::ValueTree oldPresetVT, juce::ValueTree newPresetVT);
+        // with a tolerance, numbers that differ by less than it (relative to their size) count as the same
+        std::vector<FieldChange> diffPresets (juce::ValueTree oldPresetVT, juce::ValueTree newPresetVT, double tolerance = 0.0);
         // a line based diff, '- ' for removed lines, '+ ' for added ones, with one line of context
         juce::String makeTextDiff (const juce::String& oldText, const juce::String& newText);
         // the preset as it is read back from fileText
@@ -35,6 +36,12 @@ namespace Cli
 
         // applies edits to an existing preset, and writes it unless dryRun or nothing changed
         CommandResult applyEdits (const juce::String& commandName, juce::File presetFile, const std::vector<PresetEdit>& edits, const WriteOptions& writeOptions);
+
+        // writes editedPresetVT, the result of editing originalPresetVT (ie. with the EditManager), to presetFile. nothing is
+        // written when the preset did not change. it is refused if the file would not hold exactly editedPresetVT, unless
+        // allowDataLoss is set. extraChanges (ie. samples that were copied) are reported before the preset
+        CommandResult saveEditedPreset (const juce::String& commandName, juce::File presetFile, juce::ValueTree originalPresetVT, juce::ValueTree editedPresetVT,
+                                        const WriteOptions& writeOptions, std::vector<FileChange> extraChanges = {});
 
         // the error a command returns when a preset it reads has parse errors, and that was not allowed
         CommandResult parseErrorFailure (const juce::String& commandName, const LoadedPreset& loadedPreset);

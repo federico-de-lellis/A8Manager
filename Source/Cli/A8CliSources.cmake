@@ -8,7 +8,16 @@ set(A8CLI_SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR})
 set(A8CLI_ROOT_DIR ${CMAKE_CURRENT_LIST_DIR}/../..)
 
 set(A8CLI_CORE_SOURCES
+    ${A8CLI_ROOT_DIR}/Source/AppProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/SystemServices.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetArchive.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetManagerProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Audio/AudioManager.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Editor/EditManager.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Editor/SampleManager/SampleManager.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Editor/SampleManager/SampleManagerProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Editor/SampleManager/SampleProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/FileTypeHelpers.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ChannelProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ParameterPresetListProperties.cpp
@@ -18,12 +27,18 @@ set(A8CLI_CORE_SOURCES
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Preset/ZoneProperties.cpp
     # a ValueTree wrapper over the parameter descriptions, with no GUI code in it
     ${A8CLI_ROOT_DIR}/Source/GUI/Assimil8or/Editor/ParameterToolTipData.cpp
+    ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/Directory/DirectoryDataProperties.cpp
+    ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/Properties/PersistentRootProperties.cpp
+    ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/Properties/RootProperties.cpp
+    ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/Properties/RuntimeRootProperties.cpp
     ${A8CLI_ROOT_DIR}/submodules/oolib/oolib/ValueTree/ValueTreeHelpers.cpp)
 
 # the command layer: plain functions returning a CommandResult. no printing, argument parsing, or exit ()
 set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
+    ${A8CLI_SOURCE_DIR}/Commands/EditSession.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/EditSession.h
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.cpp
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.h
     ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.cpp
@@ -41,7 +56,11 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.cpp
     ${A8CLI_SOURCE_DIR}/Commands/PresetFiles.h
     ${A8CLI_SOURCE_DIR}/Commands/PresetPath.cpp
-    ${A8CLI_SOURCE_DIR}/Commands/PresetPath.h)
+    ${A8CLI_SOURCE_DIR}/Commands/PresetPath.h
+    ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/ZoneCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ZoneCommands.h)
 
 # the command line front end: argument parsing, text and JSON output, exit codes
 set(A8CLI_FRONTEND_SOURCES
@@ -62,9 +81,11 @@ set(A8CLI_COMPILE_DEFINITIONS
     JUCE_STRICT_REFCOUNTEDPOINTER=1
     DONT_SET_USING_JUCE_NAMESPACE=1)
 
-# only non-GUI modules. JuceHeader.h includes just the linked modules, so any use of GUI code fails to compile
+# only non-GUI modules. JuceHeader.h includes just the linked modules, so any use of GUI code fails to compile.
+# juce_audio_devices is there because SystemServices, which the EditManager uses, can hold the audio device manager
 set(A8CLI_LINK_LIBRARIES
     A8ManagerBinaryData
+    juce::juce_audio_devices
     juce::juce_audio_formats
     juce::juce_data_structures
     juce::juce_recommended_config_flags

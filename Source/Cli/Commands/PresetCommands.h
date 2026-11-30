@@ -112,6 +112,28 @@ namespace Cli
         };
         CommandResult diff (const DiffArgs& args);
 
+        // writes a preset and the samples it uses into a zip file, as the editor's export does
+        struct ExportArgs
+        {
+            juce::File presetFile;
+            juce::File archiveFile;
+            bool overwrite { false }; // an existing zip file is moved to the trash first
+            WriteOptions writeOptions;
+        };
+        CommandResult exportArchive (const ExportArgs& args);
+
+        // adds the preset in a zip file (made by export, or the editor) to a folder, with the samples in it. samples are
+        // never overwritten: one that is already there must be the same file
+        struct ImportArgs
+        {
+            juce::File archiveFile;
+            juce::File folder;
+            std::optional<int> number; // the first free number when not given
+            bool overwrite { false };  // an existing preset with that number is moved to the trash first
+            WriteOptions writeOptions;
+        };
+        CommandResult importArchive (const ImportArgs& args);
+
         // the lowest preset number from 1 to 199 with no preset file in folder
         std::optional<int> findFreePresetNumber (juce::File folder);
     }
