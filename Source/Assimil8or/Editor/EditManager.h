@@ -37,6 +37,10 @@ public:
     bool isMinVoltageInRange (int channelIndex, int zoneIndex, double voltage);
     void resetMinVoltage (int channelIndex, int zoneIndex);
 
+    // called with a title and message the user should see (ie. why samples could not be assigned). the application
+    // shows them in an alert window
+    std::function<void (juce::String title, juce::String message)> onUserMessage;
+
 private:
     // returns channelIndex, followed by its stereo right channel if that channel's zone is linked to the zone (ie. has the same sample)
     std::vector<int> getLinkedChannels (int channelIndex, int zoneIndex);

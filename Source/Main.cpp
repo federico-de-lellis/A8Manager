@@ -223,6 +223,10 @@ public:
 
         PresetManagerProperties presetManagerProperties (runtimeRootProperties.getValueTree (), PresetManagerProperties::WrapperType::client, PresetManagerProperties::EnableCallbacks::no);
         editManager.init (rootProperties.getValueTree (), presetManagerProperties.getPreset ("edit"));
+        editManager.onUserMessage = [] (juce::String title, juce::String message)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, title, message, {}, nullptr, nullptr);
+        };
         systemServices.setEditManager (&editManager);
         // the device manager is a member of the player, so it can be published before the player is initialised
         systemServices.setAudioDeviceManager (&audioPlayer.getAudioDeviceManager ());

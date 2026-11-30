@@ -267,12 +267,12 @@ bool EditManager::assignSamples (int channelIndex, int zoneIndex, const juce::St
     }
     if (stagingFailed)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "Assign Samples Failed",
-                                                stagingMessages.joinIntoString ("\n") + "\n\nNo zones were changed.", {}, nullptr, nullptr);
+        if (onUserMessage != nullptr)
+            onUserMessage ("Assign Samples Failed", stagingMessages.joinIntoString ("\n") + "\n\nNo zones were changed.");
         return false;
     }
-    if (! stagingMessages.isEmpty ())
-        juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "Assign Samples", stagingMessages.joinIntoString ("\n"), {}, nullptr, nullptr);
+    if (! stagingMessages.isEmpty () && onUserMessage != nullptr)
+        onUserMessage ("Assign Samples", stagingMessages.joinIntoString ("\n"));
 
     // assign the samples
     for (auto filesIndex { 0 }; filesIndex < static_cast<int> (stagedFiles.size ()); ++filesIndex)
