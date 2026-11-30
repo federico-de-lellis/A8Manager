@@ -21,7 +21,7 @@ namespace Cli
         // the preset files in folder, ordered by preset number
         juce::Array<juce::File> findPresetFiles (juce::File folder);
         juce::var getParseErrorList (const LoadedPreset& loadedPreset);
-        // a channel is written to the preset file only when its first zone has a sample
+        // a channel is written to the preset file when its first zone has a sample, or its settings are not the defaults
         bool isChannelWritten (juce::ValueTree channelVT);
         bool isZoneUsed (juce::ValueTree zoneVT);
     }

@@ -124,7 +124,7 @@ namespace Cli
 
             const auto presetFile { getPresetFile (args.folder, presetNumber) };
             const auto existingFile { findExistingPresetFile (args.folder, presetNumber) };
-            const auto writeResult { PresetEdits::writePresetFile (existingFile.exists () ? existingFile : presetFile, presetVT, args.overwrite, args.writeOptions.dryRun) };
+            const auto writeResult { PresetEdits::writePresetFile (existingFile.exists () ? existingFile : presetFile, presetVT, args.overwrite, args.writeOptions) };
             if (writeResult.errorCode != ErrorCode::none)
                 return fromWriteResult (commandName, writeResult);
 
@@ -235,7 +235,7 @@ namespace Cli
                 result.changes.push_back (fileChange);
             }
 
-            const auto writeResult { PresetEdits::writePresetFile (destinationFile, loadedPreset.presetVT, args.overwrite, args.writeOptions.dryRun) };
+            const auto writeResult { PresetEdits::writePresetFile (destinationFile, loadedPreset.presetVT, args.overwrite, args.writeOptions) };
             if (writeResult.errorCode != ErrorCode::none)
                 return fromWriteResult (commandName, writeResult);
             result.changes.push_back (writeResult.fileChange);
@@ -285,10 +285,10 @@ namespace Cli
                     return PresetEdits::parseErrorFailure (commandName, otherPreset);
 
                 // both files are replaced, and the old ones go to the trash
-                const auto firstWrite { PresetEdits::writePresetFile (existingDestination, loadedPreset.presetVT, true, args.writeOptions.dryRun) };
+                const auto firstWrite { PresetEdits::writePresetFile (existingDestination, loadedPreset.presetVT, true, args.writeOptions) };
                 if (firstWrite.errorCode != ErrorCode::none)
                     return fromWriteResult (commandName, firstWrite);
-                const auto secondWrite { PresetEdits::writePresetFile (args.presetFile, otherPreset.presetVT, true, args.writeOptions.dryRun) };
+                const auto secondWrite { PresetEdits::writePresetFile (args.presetFile, otherPreset.presetVT, true, args.writeOptions) };
                 if (secondWrite.errorCode != ErrorCode::none)
                     return fromWriteResult (commandName, secondWrite);
                 result.changes.push_back (firstWrite.fileChange);
@@ -298,7 +298,7 @@ namespace Cli
             }
 
             const auto destinationFile { getPresetFile (folder, args.number) };
-            const auto writeResult { PresetEdits::writePresetFile (destinationFile, loadedPreset.presetVT, false, args.writeOptions.dryRun) };
+            const auto writeResult { PresetEdits::writePresetFile (destinationFile, loadedPreset.presetVT, false, args.writeOptions) };
             if (writeResult.errorCode != ErrorCode::none)
                 return fromWriteResult (commandName, writeResult);
             if (! args.writeOptions.dryRun && ! FileOps::moveToTrash (args.presetFile))

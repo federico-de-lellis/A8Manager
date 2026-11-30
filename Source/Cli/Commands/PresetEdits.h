@@ -19,6 +19,7 @@ namespace Cli
     {
         bool dryRun { false };
         bool allowParseErrors { false }; // writing a file with parse errors drops the lines that could not be read
+        bool allowDataLoss { false };    // write even when values that were not edited would change
     };
 
     namespace PresetEdits
@@ -39,13 +40,14 @@ namespace Cli
         CommandResult parseErrorFailure (const juce::String& commandName, const LoadedPreset& loadedPreset);
 
         // writes presetVT to presetFile as a new preset. an existing presetFile is only replaced when overwrite is
-        // set, and is moved to the trash first. on success, fileChange describes what was (or would be) done
+        // set, and is moved to the trash first. it is refused if the preset would not read back the same, unless
+        // allowDataLoss is set. on success, fileChange describes what was (or would be) done
         struct WriteResult
         {
             ErrorCode errorCode { ErrorCode::none };
             juce::String errorMessage;
             FileChange fileChange;
         };
-        WriteResult writePresetFile (juce::File presetFile, juce::ValueTree presetVT, bool overwrite, bool dryRun);
+        WriteResult writePresetFile (juce::File presetFile, juce::ValueTree presetVT, bool overwrite, const WriteOptions& writeOptions);
     }
 }

@@ -2,6 +2,9 @@
 #include "CommandResult.h"
 #include "Assimil8or/Assimil8orPreset.h"
 #include "Assimil8or/FileTypeHelpers.h"
+#include "ParameterSchema.h"
+#include "Assimil8or/Preset/ParameterPresetListProperties.h"
+#include "Assimil8or/Preset/PresetHelpers.h"
 #include "oolib/ValueTree/ValueTreeHelpers.h"
 
 namespace Cli
@@ -64,8 +67,10 @@ namespace Cli
 
         bool isChannelWritten (juce::ValueTree channelVT)
         {
+            // the same test Assimil8orPreset::getFileContents makes
             ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
-            return isZoneUsed (channelProperties.getZoneVT (0));
+            const auto defaultChannelVT { ParameterSchema::getParameterPresetSection (ParameterPresetListProperties::DefaultParameterPresetType, ParameterScope::channel) };
+            return isZoneUsed (channelProperties.getZoneVT (0)) || ! PresetHelpers::areChannelsEqual (channelVT, defaultChannelVT);
         }
     }
 }

@@ -241,6 +241,17 @@ namespace
     ////////////////////////////////////////////////////////////////////
     // fixtures
     ////////////////////////////////////////////////////////////////////
+    // the parts of test_data that are in the repository. other folders there (ie. a local copy of a card backup) are
+    // only checked through A8_REAL_PRESETS_DIR
+    juce::Array<juce::File> getTrackedTestDataItems ()
+    {
+        juce::Array<juce::File> items;
+        for (const auto& entry : juce::RangedDirectoryIterator (getTestDataFolder (), false, "*", juce::File::findFilesAndDirectories))
+            if (! entry.isDirectory () || entry.getFile ().getFileName () == "TestPreset" || entry.getFile ().getFileName () == "parse error")
+                items.add (entry.getFile ());
+        return items;
+    }
+
     // a temporary copy of test_data, removed afterwards. files the commands move to the trash go to a folder of the
     // fixture instead of the real trash
     struct TestDataFixture
@@ -252,7 +263,10 @@ namespace
 
         TestDataFixture ()
         {
-            require (getTestDataFolder ().copyDirectoryTo (data), "could not copy test_data");
+            require (data.createDirectory (), "could not create the fixture folder");
+            for (const auto& item : getTrackedTestDataItems ())
+                require (item.isDirectory () ? item.copyDirectoryTo (data.getChildFile (item.getFileName ())) : item.copyFileTo (data.getChildFile (item.getFileName ())),
+                         "could not copy " + item.getFullPathName ());
             require (trash.createDirectory () && other.createDirectory (), "could not create the fixture folders");
             Cli::FileOps::setTrashHandler ([this] (juce::File file)
             {
@@ -293,12 +307,21 @@ namespace
     // round trip
     ////////////////////////////////////////////////////////////////////
     // the preset files in folder and its sub folders: any file that begins with a 'Preset' section
-    juce::Array<juce::File> findPresetLikeFiles (juce::File folder)
+    juce::Array<juce::File> findPresetLikeFiles (juce::Array<juce::File> filesAndFolders)
     {
-        juce::Array<juce::File> presetFiles;
-        for (const auto& entry : juce::RangedDirectoryIterator (folder, true, "*", juce::File::findFiles))
+        juce::Array<juce::File> files;
+        for (const auto& item : filesAndFolders)
         {
-            const auto file { entry.getFile () };
+            if (! item.isDirectory ())
+                files.add (item);
+            else
+                for (const auto& entry : juce::RangedDirectoryIterator (item, true, "*", juce::File::findFiles))
+                    files.add (entry.getFile ());
+        }
+
+        juce::Array<juce::File> presetFiles;
+        for (const auto& file : files)
+        {
             if (file.getFileName ().startsWithChar ('.') || file.getSize () > 1024 * 1024)
                 continue;
             if (juce::StringArray::fromLines (readFile (file)) [0].trimStart ().startsWithIgnoreCase ("Preset"))
@@ -319,10 +342,10 @@ namespace
     //   - reading a file, writing it, and reading that back gives the same preset (nothing is lost)
     //   - writing is stable: the written text, read and written again, is byte for byte the same
     //   - so a file A8Manager wrote is reproduced byte for byte
-    RoundTripReport checkRoundTrip (juce::File folder)
+    RoundTripReport checkRoundTrip (juce::Array<juce::File> filesAndFolders)
     {
         RoundTripReport report;
-        for (const auto& presetFile : findPresetLikeFiles (folder))
+        for (const auto& presetFile : findPresetLikeFiles (filesAndFolders))
         {
             ++report.numFiles;
             const auto loadedPreset { Cli::PresetFiles::load (presetFile) };
@@ -349,7 +372,7 @@ namespace
 
     void testRoundTripTestData ()
     {
-        const auto report { checkRoundTrip (getTestDataFolder ()) };
+        const auto report { checkRoundTrip (getTrackedTestDataItems ()) };
         require (report.numFiles >= 16, "expected at least 16 preset files in test_data, found " + juce::String (report.numFiles));
         require (report.failures.isEmpty (), report.failures.joinIntoString ("\n"));
         std::cout << "  " << report.numFiles << " presets round trip, " << report.numByteIdentical << " were already byte for byte as A8Manager writes them\n";
@@ -359,9 +382,9 @@ namespace
     {
         // write every test preset the way A8Manager does, then check that reading and writing those files changes nothing
         TestDataFixture fixture;
-        for (const auto& presetFile : findPresetLikeFiles (fixture.data))
+        for (const auto& presetFile : findPresetLikeFiles ({ fixture.data }))
             require (presetFile.replaceWithText (Cli::PresetEdits::render (presetFile, Cli::PresetFiles::load (presetFile).presetVT)), "could not write " + presetFile.getFullPathName ());
-        const auto report { checkRoundTrip (fixture.data) };
+        const auto report { checkRoundTrip ({ fixture.data }) };
         require (report.failures.isEmpty (), report.failures.joinIntoString ("\n"));
         require (report.numByteIdentical == report.numFiles, juce::String (report.numFiles - report.numByteIdentical) + " A8Manager-written files changed when written again");
     }
@@ -390,7 +413,7 @@ namespace
         }
         const juce::File folder { folderPath };
         require (folder.isDirectory (), "A8_REAL_PRESETS_DIR is not a folder: " + folderPath);
-        const auto report { checkRoundTrip (folder) };
+        const auto report { checkRoundTrip ({ folder }) };
         std::cout << "  " << report.numFiles << " presets, " << report.numByteIdentical << " byte for byte as A8Manager writes them, "
                   << report.filesWithParseErrors.size () << " with lines that can not be read\n";
         for (const auto& file : report.filesWithParseErrors)
@@ -474,13 +497,13 @@ namespace
         require (result.isOk () && juce::exactlyEqual (static_cast<double> (getField (result, "channel.1.Level")), -6.4), "Level should be reported as saved, -6.4");
         require (result.warnings.joinIntoString (";").contains ("-6.37 is saved as -6.4"), "the rounding should be reported");
 
-        // TestPreset/prst069.yml uses only channel 1. channel 8 has no sample, so its settings are not saved
+        // TestPreset/prst069.yml uses only channel 1. channel 8 has no sample, but its settings are still saved, as the
+        // Assimil8or does. back at the defaults, the channel is left out again
         const auto singleChannelFile { fixture.data.getChildFile ("TestPreset/prst069.yml") };
-        const auto originalText { readFile (singleChannelFile) };
         const auto emptyChannel { Cli::PresetCommands::set ({ singleChannelFile, { { "channel.8.Pitch", "5" } }, writeOptions () }) };
-        require (emptyChannel.isOk () && emptyChannel.changes.empty (), "a change to an unused channel should not change the file");
-        require (emptyChannel.warnings.joinIntoString (";").contains ("channel 8 has no sample in zone 1"), "the unused channel should be reported");
-        require (readFile (singleChannelFile) == originalText, "the file changed");
+        require (emptyChannel.isOk () && emptyChannel.changes.size () == 1 && readFile (singleChannelFile).contains ("Channel 8 :"), "settings of a channel without a sample should be saved");
+        const auto resetChannel { Cli::PresetCommands::reset ({ singleChannelFile, { "channel.8.Pitch" }, writeOptions () }) };
+        require (resetChannel.isOk () && ! readFile (singleChannelFile).contains ("Channel 8 :"), "a channel back at its defaults, with no sample, should not be saved");
     }
 
     void testResetAndApply ()
@@ -502,6 +525,34 @@ namespace
         const auto textBefore { readFile (presetFile) };
         const auto badPatch { Cli::PresetCommands::apply ({ presetFile, juce::JSON::parse (R"({ "channel.3.Pitch": 1, "channel.3.Level": 100 })"), writeOptions () }) };
         require (badPatch.errorCode == Cli::ErrorCode::valueOutOfRange && readFile (presetFile) == textBefore, "a patch with a bad value should change nothing");
+    }
+
+    void testValuesThatCanNotBeSavedAreProtected ()
+    {
+        // a sample in zone 2 of a channel whose zone 1 is empty, and whose settings are the defaults, can not be saved
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("prst010.yml") };
+        require (presetFile.replaceWithText ("Preset 10 :\r\n  Name : Gap\r\n  Channel 2 :\r\n    Zone 2 :\r\n      Sample : b.wav"), "could not write the test preset");
+        const auto originalText { readFile (presetFile) };
+
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = presetFile;
+        require (Cli::PresetCommands::show (showArgs).warnings.joinIntoString (";").contains ("channel.2.zone.2.Sample would not be kept"), "show should warn about the value that can not be saved");
+
+        const auto refused { Cli::PresetCommands::rename ({ presetFile, "Renamed", writeOptions () }) };
+        require (refused.errorCode == Cli::ErrorCode::refused && refused.errorMessage.contains ("channel.2.zone.2.Sample"), "an edit that would lose other values should be refused");
+        require (readFile (presetFile) == originalText, "the refused edit changed the file");
+
+        auto allowDataLoss { writeOptions () };
+        allowDataLoss.allowDataLoss = true;
+        const auto allowed { Cli::PresetCommands::rename ({ presetFile, "Renamed", allowDataLoss }) };
+        require (allowed.isOk () && ! readFile (presetFile).contains ("b.wav"), "--allow-data-loss should save anyway");
+
+        Cli::PresetCommands::CopyArgs copyArgs;
+        copyArgs.sourceFile = presetFile;
+        require (presetFile.replaceWithText (originalText), "could not restore the test preset");
+        copyArgs.destination = fixture.other;
+        require (Cli::PresetCommands::copy (copyArgs).errorCode == Cli::ErrorCode::refused && ! fixture.other.getChildFile ("prst010.yml").exists (), "a copy that would lose values should be refused");
     }
 
     void testParseErrorsAreProtected ()
@@ -671,6 +722,7 @@ int main (int argc, char** argv)
                                        { "set reports how values are saved", testSetReportsHowValuesAreSaved },
                                        { "reset and apply", testResetAndApply },
                                        { "files with parse errors are protected", testParseErrorsAreProtected },
+                                       { "values that can not be saved are protected", testValuesThatCanNotBeSavedAreProtected },
                                        { "front end editing", testFrontEndEditing } });
         else if (selection == "--preset-files")
             runTests ("preset files", { { "create", testCreate },

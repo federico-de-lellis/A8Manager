@@ -156,6 +156,7 @@ namespace Cli
             WriteOptions writeOptions;
             writeOptions.dryRun = globalOptions.dryRun;
             writeOptions.allowParseErrors = parsedArgs.hasFlag ("--allow-parse-errors");
+            writeOptions.allowDataLoss = parsedArgs.hasFlag ("--allow-data-loss");
             return writeOptions;
         }
 
@@ -223,9 +224,9 @@ namespace Cli
                  return PresetCommands::show (showArgs);
              }, printPresetShow);
 
-        add ("preset", "set", "<preset-file> <path> <value> [<path> <value> ...] [--allow-parse-errors]",
+        add ("preset", "set", "<preset-file> <path> <value> [<path> <value> ...] [--allow-parse-errors] [--allow-data-loss]",
              "set parameters. paths are Name, channel.N.Param, or channel.N.zone.N.Param, and N can be *, 1-4, or 1,3,5",
-             {}, { "--allow-parse-errors" }, 3, kManyArguments,
+             {}, { "--allow-parse-errors", "--allow-data-loss" }, 3, kManyArguments,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  if (parsedArgs.positionals.size () % 2 != 1)
@@ -238,9 +239,9 @@ namespace Cli
                  return PresetCommands::set (setArgs);
              }, printChanges);
 
-        add ("preset", "reset", "<preset-file> <path> [<path> ...] [--allow-parse-errors]",
+        add ("preset", "reset", "<preset-file> <path> [<path> ...] [--allow-parse-errors] [--allow-data-loss]",
              "set parameters back to their default values",
-             {}, { "--allow-parse-errors" }, 2, kManyArguments,
+             {}, { "--allow-parse-errors", "--allow-data-loss" }, 2, kManyArguments,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  PresetCommands::ResetArgs resetArgs;
@@ -251,9 +252,9 @@ namespace Cli
                  return PresetCommands::reset (resetArgs);
              }, printChanges);
 
-        add ("preset", "apply", "<preset-file> --patch <file.json|-> [--allow-parse-errors]",
+        add ("preset", "apply", "<preset-file> --patch <file.json|-> [--allow-parse-errors] [--allow-data-loss]",
              "apply a JSON patch in one write: {\"path\": value, ...} or [{\"path\": ..., \"value\": ...}, {\"path\": ..., \"default\": true}]",
-             { "--patch" }, { "--allow-parse-errors" }, 1, 1,
+             { "--patch" }, { "--allow-parse-errors", "--allow-data-loss" }, 1, 1,
              [this] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  const juce::String commandName { "preset.apply" };
@@ -282,9 +283,9 @@ namespace Cli
                  return PresetCommands::apply (applyArgs);
              }, printChanges);
 
-        add ("preset", "rename", "<preset-file> <name> [--allow-parse-errors]",
+        add ("preset", "rename", "<preset-file> <name> [--allow-parse-errors] [--allow-data-loss]",
              "set the preset's name (up to 12 characters)",
-             {}, { "--allow-parse-errors" }, 2, 2,
+             {}, { "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  return PresetCommands::rename ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.positionals [1], getWriteOptions (parsedArgs, globalOptions) });
@@ -292,7 +293,7 @@ namespace Cli
 
         add ("preset", "create", "<folder> [--number N] [--name NAME] [--from PRESET-FILE] [--overwrite]",
              "create a preset with the default settings, or a copy of --from, in the first free (or given) number",
-             { "--number", "--name", "--from" }, { "--overwrite", "--allow-parse-errors" }, 1, 1,
+             { "--number", "--name", "--from" }, { "--overwrite", "--allow-parse-errors", "--allow-data-loss" }, 1, 1,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  PresetCommands::CreateArgs createArgs;
@@ -310,7 +311,7 @@ namespace Cli
 
         add ("preset", "copy", "<preset-file> <folder|prstNNN.yml> [--number N] [--with-samples] [--overwrite]",
              "copy a preset. to another folder it keeps its number when free; --with-samples copies the samples it uses",
-             { "--number" }, { "--with-samples", "--overwrite", "--allow-parse-errors" }, 2, 2,
+             { "--number" }, { "--with-samples", "--overwrite", "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  PresetCommands::CopyArgs copyArgs;
@@ -327,7 +328,7 @@ namespace Cli
 
         add ("preset", "move", "<preset-file> <number> [--swap]",
              "give a preset a new number in its folder. --swap swaps it with the preset already using that number",
-             {}, { "--swap", "--allow-parse-errors" }, 2, 2,
+             {}, { "--swap", "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  const auto number { parseInteger (parsedArgs.positionals [1]) };

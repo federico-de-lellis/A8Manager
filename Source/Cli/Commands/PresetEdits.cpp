@@ -179,7 +179,7 @@ namespace Cli
                     continue;
                 if (target.channelIndex >= 0 && ! PresetFiles::isChannelWritten (PresetProperties (editedPresetVT, PresetProperties::WrapperType::client,
                                                                                                     PresetProperties::EnableCallbacks::no).getChannelVT (target.channelIndex)))
-                    warnings.addIfNotAlreadyThere ("channel " + juce::String (target.channelIndex + 1) + " has no sample in zone 1, so its settings are not saved in the preset file");
+                    warnings.addIfNotAlreadyThere ("channel " + juce::String (target.channelIndex + 1) + " has no sample and only default settings, so it is not saved in the preset file");
                 else
                     warnings.add (target.getPath () + ": " + ParameterSchema::formatValue (*target.parameterInfo, requestedValue) + " is saved as " +
                                   ParameterSchema::formatValue (*target.parameterInfo, savedValue));
@@ -190,6 +190,24 @@ namespace Cli
                     warnings.addIfNotAlreadyThere ("sample '" + requestedValue.toString () + "' is not in the preset's folder");
 
             const auto fieldChanges { diffPresets (loadedPreset.presetVT, savedPresetVT) };
+
+            // anything that changes which was not asked for is lost data (ie. something the writer can not save)
+            juce::StringArray editedPaths;
+            for (const auto& [target, requestedValue] : appliedValues)
+                editedPaths.add (target.getPath ());
+            juce::Array<juce::var> unintendedChanges;
+            for (const auto& fieldChange : fieldChanges)
+                if (! editedPaths.contains (fieldChange.path))
+                    unintendedChanges.add (VarObject ().set ("path", fieldChange.path).set ("old", fieldChange.oldValue).set ("new", fieldChange.newValue));
+            if (! unintendedChanges.isEmpty () && ! writeOptions.allowDataLoss)
+            {
+                juce::StringArray lostPaths;
+                for (const auto& unintendedChange : unintendedChanges)
+                    lostPaths.add (unintendedChange ["path"].toString ());
+                return CommandResult::failure (commandName, ErrorCode::refused, "saving " + presetFile.getFileName () + " would also change values that were not edited: " +
+                                               lostPaths.joinIntoString (", ") + ". use --allow-data-loss to save anyway",
+                                               VarObject ().set ("file", presetFile.getFullPathName ()).set ("unintendedChanges", unintendedChanges));
+            }
             auto result { CommandResult::success (commandName, VarObject ().set ("file", presetFile.getFullPathName ()).set ("changed", ! fieldChanges.empty ())) };
             result.warnings = warnings;
             if (fieldChanges.empty ())
@@ -213,8 +231,9 @@ namespace Cli
             return result;
         }
 
-        WriteResult writePresetFile (juce::File presetFile, juce::ValueTree presetVT, bool overwrite, bool dryRun)
+        WriteResult writePresetFile (juce::File presetFile, juce::ValueTree presetVT, bool overwrite, const WriteOptions& writeOptions)
         {
+            const auto dryRun { writeOptions.dryRun };
             WriteResult writeResult;
             auto fail = [&writeResult] (ErrorCode errorCode, const juce::String& message)
             {
@@ -233,12 +252,13 @@ namespace Cli
 
             const auto newText { render (presetFile, presetVT) };
             // the preset must read back exactly as it was given, or something would be lost by saving it
-            if (const auto lostChanges { diffPresets (presetVT, reparse (newText)) }; ! lostChanges.empty ())
+            if (const auto lostChanges { diffPresets (presetVT, reparse (newText)) }; ! lostChanges.empty () && ! writeOptions.allowDataLoss)
             {
                 juce::StringArray lostPaths;
                 for (const auto& fieldChange : lostChanges)
                     lostPaths.add (fieldChange.path);
-                return fail (ErrorCode::internal, "the preset would not be saved as it was read. these values would change: " + lostPaths.joinIntoString (", "));
+                return fail (ErrorCode::refused, "the preset can not be saved exactly as it was read. these values would change: " + lostPaths.joinIntoString (", ") +
+                             ". use --allow-data-loss to save anyway");
             }
 
             writeResult.fileChange.file = presetFile.getFullPathName ();

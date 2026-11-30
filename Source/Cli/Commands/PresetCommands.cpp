@@ -1,6 +1,7 @@
 #include "PresetCommands.h"
 #include "ParameterSchema.h"
 #include "PresetFiles.h"
+#include "PresetEdits.h"
 #include "Assimil8or/FileTypeHelpers.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 
@@ -26,26 +27,13 @@ namespace Cli
                 return parameterValues;
             }
 
-            // channels whose first zone is empty are not written, so any samples in their later zones would be lost
-            juce::StringArray getDroppedChannelWarnings (juce::ValueTree presetVT)
+            // values A8Manager could not save as they are (ie. a sample in zone 2 of a channel whose zone 1 is empty)
+            juce::StringArray getUnsavableValueWarnings (const LoadedPreset& loadedPreset)
             {
                 juce::StringArray warnings;
-                PresetProperties presetProperties (presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
-                presetProperties.forEachChannel ([&warnings] (juce::ValueTree channelVT, int channelIndex)
-                {
-                    if (PresetFiles::isChannelWritten (channelVT))
-                        return true;
-                    ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
-                    channelProperties.forEachZone ([&warnings, channelIndex] (juce::ValueTree zoneVT, int zoneIndex)
-                    {
-                        if (! PresetFiles::isZoneUsed (zoneVT))
-                            return true;
-                        warnings.add ("channel " + juce::String (channelIndex + 1) + " has a sample in zone " + juce::String (zoneIndex + 1) +
-                                      " but zone 1 is empty, so the channel is not saved in the preset file");
-                        return false;
-                    });
-                    return true;
-                });
+                const auto savedPresetVT { PresetEdits::reparse (PresetEdits::render (loadedPreset.file, loadedPreset.presetVT)) };
+                for (const auto& fieldChange : PresetEdits::diffPresets (loadedPreset.presetVT, savedPresetVT))
+                    warnings.add (fieldChange.path + " would not be kept if A8Manager saved this preset");
                 return warnings;
             }
 
@@ -167,7 +155,7 @@ namespace Cli
                       .set ("channels", presetData ["channels"]);
 
             auto result { CommandResult::success (commandName, resultData) };
-            result.warnings = getDroppedChannelWarnings (loadedPreset.presetVT);
+            result.warnings = getUnsavableValueWarnings (loadedPreset);
             if (const auto idWarning { getPresetIdWarning (loadedPreset) }; idWarning.isNotEmpty ())
                 result.warnings.add (idWarning);
             return result;
