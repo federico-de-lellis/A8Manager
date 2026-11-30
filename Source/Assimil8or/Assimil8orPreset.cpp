@@ -2,6 +2,7 @@
 #include "FileTypeHelpers.h"
 #include "Preset/ParameterNames.h"
 #include "Preset/ParameterPresetsSingleton.h"
+#include "Preset/PresetHelpers.h"
 #include "oolib/Debug/DebugLog.h"
 
 #define LOG_PARSING 0
@@ -68,7 +69,8 @@ juce::String Assimil8orPreset::getFileContents (juce::File presetFile, juce::Val
     {
         ChannelProperties curChannelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
         ZoneProperties firstZoneProperties (curChannelProperties.getZoneVT (0), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-        if (! firstZoneProperties.getSample ().isEmpty ())
+        // a channel with no sample can still have settings (the Assimil8or saves them), and those must not be lost
+        if (! firstZoneProperties.getSample ().isEmpty () || ! PresetHelpers::areChannelsEqual (channelVT, defaultChannelProperties.getValueTree ()))
         {
             addLine (true, Section::ChannelId + " " + juce::String (curChannelProperties.getId ()) + " :");
             ++indentAmount;
