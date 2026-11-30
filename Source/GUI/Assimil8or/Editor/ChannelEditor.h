@@ -2,7 +2,7 @@
 
 #include <JuceHeader.h>
 #include "CvInputComboBox.h"
-#include "EditManager.h"
+#include "../../../Assimil8or/Editor/EditManager.h"
 #include "FormatHelpers.h"
 #include "ZoneEditor.h"
 #include "Envelope/AREnvelopeComponent.h"

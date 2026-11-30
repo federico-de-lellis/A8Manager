@@ -9,8 +9,8 @@
 #include "../Preset/ZoneProperties.h"
 #include "../../AppProperties.h"
 #include "../../Assimil8or/Assimil8orPreset.h"
-#include "../../GUI/Assimil8or/Editor/SampleManager/SampleManagerProperties.h"
-#include "../../GUI/Assimil8or/Editor/SampleManager/SampleProperties.h"
+#include "../Editor/SampleManager/SampleManagerProperties.h"
+#include "../Editor/SampleManager/SampleProperties.h"
 
 /*
     The audition voice. It moves its playhead through the zone as the Assimil8or does

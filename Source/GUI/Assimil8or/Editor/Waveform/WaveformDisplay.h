@@ -1,10 +1,10 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../EditManager.h"
+#include "../../../../Assimil8or/Editor/EditManager.h"
 #include "../SamplePointAdjust.h"
-#include "../SampleManager/SampleManagerProperties.h"
-#include "../SampleManager/SampleProperties.h"
+#include "../../../../Assimil8or/Editor/SampleManager/SampleManagerProperties.h"
+#include "../../../../Assimil8or/Editor/SampleManager/SampleProperties.h"
 #include "../../../../Assimil8or/Audio/AudioManager.h"
 #include "../../../../Assimil8or/Audio/AudioPlayerProperties.h"
 #include "../../../../Assimil8or/Audio/AuditionPlayhead.h"

@@ -1,6 +1,6 @@
 #include "SampleManager.h"
-#include "../../../../SystemServices.h"
-#include "../../../../Assimil8or/PresetManagerProperties.h"
+#include "../../../SystemServices.h"
+#include "../../PresetManagerProperties.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Properties/PersistentRootProperties.h"
 

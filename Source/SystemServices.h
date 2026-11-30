@@ -3,7 +3,7 @@
 #include <JuceHeader.h>
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/Audio/AuditionPlayhead.h"
-#include "GUI/Assimil8or/Editor/EditManager.h"
+#include "Assimil8or/Editor/EditManager.h"
 #include "oolib/ValueTree/ValueTreeWrapper.h"
 
 class SystemServices : public ValueTreeWrapper<SystemServices>

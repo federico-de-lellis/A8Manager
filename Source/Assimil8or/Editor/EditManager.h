@@ -2,9 +2,9 @@
 
 #include <JuceHeader.h>
 #include "SampleManager/SampleProperties.h"
-#include "../../../AppProperties.h"
-#include "../../../Assimil8or/Audio/AudioManager.h"
-#include "../../../Assimil8or/Preset/PresetProperties.h"
+#include "../../AppProperties.h"
+#include "../Audio/AudioManager.h"
+#include "../Preset/PresetProperties.h"
 
 class EditManager
 {

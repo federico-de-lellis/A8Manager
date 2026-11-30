@@ -3,7 +3,7 @@
 #include "../../Theme/A8ColourIds.h"
 #include "../../Theme/Palette.h"
 #include "ParameterToolTipData.h"
-#include "SampleManager/SampleManagerProperties.h"
+#include "../../../Assimil8or/Editor/SampleManager/SampleManagerProperties.h"
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Preset/ChannelProperties.h"
 #include "../../../Assimil8or/Preset/PresetProperties.h"

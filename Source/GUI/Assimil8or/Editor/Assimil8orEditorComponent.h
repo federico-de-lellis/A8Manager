@@ -3,7 +3,7 @@
 #include <JuceHeader.h>
 #include "ChannelEditor.h"
 #include "CvInputComboBox.h"
-#include "EditManager.h"
+#include "../../../Assimil8or/Editor/EditManager.h"
 #include "../../GuiControlProperties.h"
 #include "../../Theme/UiComponents.h"
 #include "../../../AppProperties.h"
