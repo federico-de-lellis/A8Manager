@@ -1270,6 +1270,15 @@ namespace
             if (resultEntry ["file"].toString ().endsWith (".yml") && resultEntry ["text"].toString ().contains ("extra lines (kept)"))
                 ++numWithExtraLines;
         require (numWithExtraLines == 4, "each preset should report its kept lines, found " + juce::String (numWithExtraLines));
+        // lines the extended firmware would ignore are warnings
+        for (const auto& resultEntry : *result.data ["results"].getArray ())
+        {
+            const auto isOddPreset { resultEntry ["file"].toString ().endsWith ("prst004.yml") };
+            require (isOddPreset == (resultEntry ["type"].toString () == "warning" && resultEntry ["file"].toString ().endsWith (".yml")) &&
+                     (! isOddPreset || (resultEntry ["text"].toString ().contains ("'FILT9 : 1 1000 0 50' is not a line the extended firmware reads") &&
+                                        resultEntry ["text"].toString ().contains ("'EQ2 : 1 0 150 30 0 1000 0 0 10021 0' does not have the numbers"))),
+                     "only prst004.yml should have warnings, about its lines: " + juce::JSON::toString (resultEntry));
+        }
 
         // the card's own files, which the module and the extended firmware put at its root, are known
         const auto card { folder.getParentDirectory () };

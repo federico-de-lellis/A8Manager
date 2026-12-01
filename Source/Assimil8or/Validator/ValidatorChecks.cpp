@@ -1,5 +1,6 @@
 #include "ValidatorChecks.h"
 #include "../Assimil8orPreset.h"
+#include "../Extended/ExtendedSettings.h"
 #include "../FileTypeHelpers.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Directory/DirectoryDataProperties.h"
@@ -244,6 +245,9 @@ std::tuple<uint64_t, std::optional<std::map<juce::String, uint64_t>>> ValidatorC
         // lines at the end of the file that are not stock parameters (ie. extended firmware settings) are kept when the preset is saved
         if (const auto numExtraLines { juce::StringArray::fromLines (presetProperties.getExtraLines ()).size () }; numExtraLines > 0)
             validatorResultProperties.update (ValidatorResultProperties::ResultTypeInfo, juce::String (numExtraLines) + " extra " + (numExtraLines == 1 ? "line" : "lines") + " (kept)", false);
+        // extended firmware lines that the firmware would ignore, or read differently
+        for (const auto& problem : ExtendedSettings::fromText (presetProperties.getExtraLines ()).problems)
+            validatorResultProperties.update (ValidatorResultProperties::ResultTypeWarning, "[" + problem + "]", false);
         if (presetProperties.isValid ())
         {
             presetProperties.forEachChannel ([this, &file, &validatorResultProperties, &sampleSizeList] (juce::ValueTree channelVT, int)
