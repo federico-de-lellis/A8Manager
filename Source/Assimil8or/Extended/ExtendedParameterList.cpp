@@ -180,6 +180,20 @@ namespace ExtendedParameterList
             }
             else if (name == "TimeLockClockPulses")
             {
+                for (const auto pulses : ExtendedFirmware::kTimeLockPulseSteps)
+                    parameter.valueSteps.add (pulses);
+                // a typed number is the nearest of the module's steps
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    const auto number { getNumber (text) };
+                    if (! number.has_value ())
+                        return {};
+                    auto nearestPulses { ExtendedFirmware::kTimeLockPulseSteps.front () };
+                    for (const auto pulses : ExtendedFirmware::kTimeLockPulseSteps)
+                        if (std::abs (pulses - number.value ()) < std::abs (nearestPulses - number.value ()))
+                            nearestPulses = pulses;
+                    return nearestPulses;
+                };
                 parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&)
                 {
                     const auto pulses { static_cast<int> (value) };

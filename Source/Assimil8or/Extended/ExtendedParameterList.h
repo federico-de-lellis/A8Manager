@@ -57,6 +57,7 @@ namespace ExtendedParameterList
         double step { 1.0 };       // the smallest change of a number, ie. 0.1 dB, or 0.01 for a CV amount
         bool isFrequency { false }; // a frequency in Hz, which moves in the firmware's steps of 1/120 octave
         juce::String unit;          // shown after a number, ie. " dB"
+        juce::Array<int> valueSteps; // when not empty, the only values the module steps through, in order (ie. PPQN 1, 2, 4 ... 96)
         // the text the module shows for a value, when it is not the number and its unit (ie. "Shelf" for a Q of 0). the
         // settings give the context, ie. the reverb's algorithm for its Decay
         std::function<juce::String (const juce::var& value, const ExtendedSettings& settings)> getValueText;

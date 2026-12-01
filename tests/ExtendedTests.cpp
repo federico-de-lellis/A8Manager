@@ -300,7 +300,9 @@ namespace
                  valueOf (Scope::channel, "EqMidQ", "0.1") == juce::var (1) && valueOf (Scope::channel, "EqHpf", "Off") == juce::var (0) && valueOf (Scope::channel, "EqHpf", "80 Hz") == juce::var (80) &&
                  valueOf (Scope::channel, "EqMidGain", "-4.5 dB") == juce::var (-4.5) && valueOf (Scope::channel, "GrainOverlap", "4.00 grains") == juce::var (400) &&
                  valueOf (Scope::zone, "TimeLockBeats", "auto") == juce::var (0) && valueOf (Scope::channel, "CompThreshold", "-20 dB") == juce::var (20) &&
-                 valueOf (Scope::preset, "MixReverbDecay", "2.5 s") == juce::var (2.5) && ! valueOf (Scope::channel, "FilterType", "1").has_value (),
+                 valueOf (Scope::preset, "MixReverbDecay", "2.5 s") == juce::var (2.5) && ! valueOf (Scope::channel, "FilterType", "1").has_value () &&
+                 valueOf (Scope::channel, "TimeLockClockPulses", "5") == juce::var (4) && valueOf (Scope::channel, "TimeLockClockPulses", "30 PPQN") == juce::var (24) &&
+                 findParameter (Scope::channel, "TimeLockClockPulses")->valueSteps.size () == 9,
                  "typed values should read as the module shows them");
         auto gated { defaults };
         gated.setMixValue (getMixBusOffset (reverbAlgo), kMixAlgoGated);
