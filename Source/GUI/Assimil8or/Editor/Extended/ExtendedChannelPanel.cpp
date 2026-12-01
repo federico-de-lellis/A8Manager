@@ -1,6 +1,7 @@
 #include "ExtendedChannelPanel.h"
 #include "../../../Theme/A8ColourIds.h"
 #include "../../../Theme/A8Fonts.h"
+#include "../../../../Assimil8or/Preset/ChannelProperties.h"
 #include "../../../../Assimil8or/Preset/PresetProperties.h"
 
 namespace
@@ -11,13 +12,18 @@ namespace
     const auto kButtonRowY { 6 };
     const auto kButtonGap { 4 };
     const auto kPageY { 36 };
+
+    // the filter page's columns, and the types with a fourth setting (ext/filter_page.c)
+    const auto kFilterExtraColumn { 3 };
+    const auto kFilterTypeBandStop { 9 };
+    const auto kFilterTypeDualLowBand { 10 };
 }
 
 ExtendedChannelPanel::ExtendedChannelPanel ()
 {
     setOpaque (true);
 
-    const juce::StringArray pageNames { "EQ" };
+    const juce::StringArray pageNames { "EQ", "FILTER" };
     for (auto pageIndex { 0 }; pageIndex < numberOfPages; ++pageIndex)
     {
         auto pageButton { std::make_unique<ChromeButton> (pageNames [pageIndex], ChromeButton::Size::mini) };
@@ -35,6 +41,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     addChildComponent (noticeLabel);
 
     setupEqPage ();
+    setupFilterPage ();
     for (auto& page : pages)
         setupControls (page);
     showPage (eqPage);
@@ -64,6 +71,44 @@ void ExtendedChannelPanel::setupEqPage ()
         page.addGap ();
         page.addControl (Scope::channel, "Eq" + juce::String (bandName) + "Q", "Q");
     }
+}
+
+void ExtendedChannelPanel::setupFilterPage ()
+{
+    auto& page { pages [filterPage] };
+    page.addColumn ("FILTER");
+    page.addControl (Scope::channel, "FilterType", "TYPE");
+    page.addControl (Scope::channel, "FilterTypeCv", "CV");
+    page.addColumn ("CUTOFF");
+    page.addControl (Scope::channel, "FilterCutoff", "FREQ");
+    page.addControl (Scope::channel, "FilterCutoffCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "FilterRightOffset", "RIGHT");
+    page.addColumn ("RES");
+    page.addControl (Scope::channel, "FilterResonance", "RES");
+    page.addControl (Scope::channel, "FilterResonanceCv", "CV");
+    page.addColumn ("SPREAD");
+    page.addControl (Scope::channel, "FilterExtra", "AMOUNT");
+    page.addControl (Scope::channel, "FilterExtraCv", "CV");
+}
+
+bool ExtendedChannelPanel::hasStereoRightChannel ()
+{
+    if (channelIndex + 1 >= ExtendedFirmware::kChannels)
+        return false;
+    PresetProperties presetProperties (presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+    ChannelProperties nextChannelProperties (presetProperties.getChannelVT (channelIndex + 1), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
+    return nextChannelProperties.getChannelMode () == ChannelProperties::ChannelMode::stereoRight;
+}
+
+void ExtendedChannelPanel::updateFilterPage (const ExtendedSettings& settings)
+{
+    auto& page { pages [filterPage] };
+    const auto filterType { static_cast<int> (page.findControl ("FilterType")->getParameter ().getValue (settings, channelIndex, zoneIndex)) };
+    page.setColumnVisible (kFilterExtraColumn, filterType == kFilterTypeBandStop || filterType == kFilterTypeDualLowBand);
+    page.setColumnTitle (kFilterExtraColumn, filterType == kFilterTypeBandStop ? "SPREAD" : "OFFSET");
+    // on the module, CUTOFF R is edited from the master channel's page, with the right channel's button
+    page.findControl ("FilterRightOffset")->setVisible (hasStereoRightChannel ());
 }
 
 void ExtendedChannelPanel::setupControls (ExtendedPage& page)
@@ -133,11 +178,15 @@ void ExtendedChannelPanel::refresh ()
     {
         control.refresh (*settings, channelIndex, zoneIndex, false);
     });
+    if (currentPageIndex == filterPage)
+        updateFilterPage (*settings);
 }
 
 void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)
 {
-    if (treeWhosePropertyHasChanged != presetVT || property != PresetProperties::ExtraLinesPropertyId)
+    // the settings, or a channel mode, which says whether there is a stereo pair
+    const auto isExtraLines { treeWhosePropertyHasChanged == presetVT && property == PresetProperties::ExtraLinesPropertyId };
+    if (! isExtraLines && property != ChannelProperties::ChannelModePropertyId)
         return;
     needsRefresh = true;
     if (isShowing ())

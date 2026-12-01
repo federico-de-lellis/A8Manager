@@ -61,6 +61,20 @@ ExtendedControl* ExtendedPage::findControl (juce::String parameterName)
     return nullptr;
 }
 
+void ExtendedPage::setColumnTitle (int columnIndex, juce::String title)
+{
+    columns [static_cast<size_t> (columnIndex)].titleLabel->setText (title, juce::NotificationType::dontSendNotification);
+}
+
+void ExtendedPage::setColumnVisible (int columnIndex, bool isVisible)
+{
+    auto& column { columns [static_cast<size_t> (columnIndex)] };
+    column.titleLabel->setVisible (isVisible);
+    for (auto& row : column.rows)
+        if (row.control != nullptr)
+            row.control->setVisible (isVisible);
+}
+
 int ExtendedPage::getPreferredHeight () const
 {
     auto height { 0 };

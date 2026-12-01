@@ -16,6 +16,9 @@ public:
 
     void forEachControl (std::function<void (ExtendedControl& control)> controlCallback);
     ExtendedControl* findControl (juce::String parameterName);
+    // a column's title, and whether it is shown, ie. Spread or Offset for the filter type
+    void setColumnTitle (int columnIndex, juce::String title);
+    void setColumnVisible (int columnIndex, bool isVisible);
     // the height the tallest column needs
     int getPreferredHeight () const;
 

@@ -22,6 +22,7 @@ private:
     enum PageIndex
     {
         eqPage,
+        filterPage,
         numberOfPages
     };
 
@@ -39,6 +40,10 @@ private:
     juce::Label noticeLabel;
 
     void setupEqPage ();
+    void setupFilterPage ();
+    // the filter's fourth setting is Spread or Offset, for two of its types, and a stereo pair's right side can have its own cutoff
+    void updateFilterPage (const ExtendedSettings& settings);
+    bool hasStereoRightChannel ();
     void setupControls (ExtendedPage& page);
     void showPage (int pageIndex);
     void refresh ();
