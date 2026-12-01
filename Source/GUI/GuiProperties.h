@@ -23,15 +23,19 @@ public:
     void showSettingsDialog (bool includeSelfCallback);
     // the settings page last looked at, so the window reopens where it was left
     void setSettingsTabName (juce::String tabName, bool includeSelfCallback);
+    // which firmware the editor is for: "auto", "stock", or "extended" (see ExtendedFirmwareMode)
+    void setFirmwareMode (juce::String firmwareMode, bool includeSelfCallback);
 
     std::tuple<int,int> getPosition ();
     std::tuple<int, int> getSize ();
     std::tuple<int, int, int> getPaneSizes ();
     float getBackgroundLevel ();
     juce::String getSettingsTabName ();
+    juce::String getFirmwareMode ();
 
     std::function<void (float backgroundLevel)> onBackgroundLevelChange;
     std::function<void ()> onShowSettingsDialog;
+    std::function<void (juce::String firmwareMode)> onFirmwareModeChange;
 
     static inline const juce::Identifier GuiTypeId { "GUI" };
     static inline const juce::Identifier PositionPropertyId           { "position" };
@@ -40,6 +44,7 @@ public:
     static inline const juce::Identifier BackgroundLevelPropertyId    { "backgroundLevel" };
     static inline const juce::Identifier ShowSettingsDialogPropertyId { "showSettingsDialog" };
     static inline const juce::Identifier SettingsTabNamePropertyId    { "settingsTabName" };
+    static inline const juce::Identifier FirmwareModePropertyId       { "firmwareMode" };
 
     void initValueTree ();
     void processValueTree ();

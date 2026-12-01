@@ -215,6 +215,10 @@ set(GUI_EDITOR_FILES
     Source/GUI/Assimil8or/Editor/ZoneEditor.cpp
     Source/GUI/Assimil8or/Editor/ZoneEditor.h)
 
+set(GUI_EDITOR_EXTENDED_FILES
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.h)
+
 set(GUI_EDITOR_ENVELOPE_FILES
     Source/GUI/Assimil8or/Editor/Envelope/AREnvelopeComponent.cpp
     Source/GUI/Assimil8or/Editor/Envelope/AREnvelopeComponent.h
@@ -288,6 +292,7 @@ source_group("Assets/Fonts"                               FILES ${FONT_FILES})
 source_group("Source/GUI/Assimil8or/Data"                 FILES ${GUI_ASSIMIL8OR_DATA_FILES})
 source_group("Source/GUI/Assimil8or/Editor"               FILES ${GUI_EDITOR_FILES})
 source_group("Source/GUI/Assimil8or/Editor/Envelope"      FILES ${GUI_EDITOR_ENVELOPE_FILES})
+source_group("Source/GUI/Assimil8or/Editor/Extended"      FILES ${GUI_EDITOR_EXTENDED_FILES})
 source_group("Source/GUI/Assimil8or/Editor/LoopPoints"    FILES ${GUI_EDITOR_LOOPPOINTS_FILES})
 source_group("Source/GUI/Assimil8or/Editor/Waveform"      FILES ${GUI_EDITOR_WAVEFORM_FILES})
 source_group("Source/GUI/Assimil8or/FileView"             FILES ${GUI_FILEVIEW_FILES})
@@ -318,6 +323,7 @@ target_sources(A8Manager
         ${GUI_ASSIMIL8OR_DATA_FILES}
         ${GUI_EDITOR_FILES}
         ${GUI_EDITOR_ENVELOPE_FILES}
+        ${GUI_EDITOR_EXTENDED_FILES}
         ${GUI_EDITOR_LOOPPOINTS_FILES}
         ${GUI_EDITOR_WAVEFORM_FILES}
         ${GUI_FILEVIEW_FILES}
