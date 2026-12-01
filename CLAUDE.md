@@ -49,6 +49,7 @@ UI-free. Both the application and `a8cli` use it.
 | Audio | `Audio/AudioManager`: `stageSampleForPreset` copies or converts samples into a preset folder, plus split stereo, mix to mono, and readers. |
 | Validation | `Assimil8orValidator` is the threaded validator used by the application. `Validator/ValidatorChecks` holds the actual checks, and runs on any thread. `Fixer/FixerHelpers` works out the automatic rename. |
 | Other | `MidiSetup/MidiSetupFile` (`midi1.yml` to `midi9.yml`), `PresetArchive` (zip export and import), `FileTypeHelpers` (file names, valid characters). |
+| Extended firmware | `Extended/ExtendedSettings` reads and writes the extended firmware's (Tallent Edition) settings from a preset's `extraLines`, in its order and with its limits. `Extended/ExtendedFirmware` holds its ranges, defaults, and frequency steps. See `docs/ExtendedFirmware.md`. |
 
 ### 2. Command layer: `Source/Cli/Commands/`
 
@@ -57,6 +58,7 @@ Each command is a plain function taking an args struct and returning a `CommandR
 | File | Contents |
 |---|---|
 | `ParameterSchema` | Every parameter: type, labels, getter and setter through the wrappers. Ranges and defaults come from the XML presets. |
+| `ExtendedParameters` | The extended firmware's settings as parameters (`isExtended`), with their own ranges, read and written through `ExtendedSettings`. `--firmware auto\|stock\|extended` decides where they can be set. |
 | `PresetPath`, `ParameterValues` | Paths such as `channel.3.zone.2.Sample`, and value checking. |
 | `PresetEdits` | The write pipeline: edit a copy, render with `Assimil8orPreset::getFileContents`, parse it back, diff, refuse lost values, and write only if something changed. Also `writePresetFile` and `saveEditedPreset`. |
 | `EditSession` | Sets up AppProperties, the edit preset, AudioManager, EditManager, and SampleManager the way `Main.cpp` does, without a UI. |
