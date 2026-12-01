@@ -25,6 +25,7 @@ private:
     {
         eqPage,
         filterPage,
+        grainPage,
         numberOfPages
     };
 
@@ -55,6 +56,7 @@ private:
 
     void setupEqPage ();
     void setupFilterPage ();
+    void setupGrainPage ();
     // the filter's fourth setting is Spread or Offset, for two of its types, and a stereo pair's right side can have its own cutoff
     void updateFilterPage (const ExtendedSettings& settings);
     bool hasStereoRightChannel ();

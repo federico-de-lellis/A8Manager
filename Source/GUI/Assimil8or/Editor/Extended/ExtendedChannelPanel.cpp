@@ -23,7 +23,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
 {
     setOpaque (true);
 
-    const juce::StringArray pageNames { "EQ", "FILTER" };
+    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN" };
     for (auto pageIndex { 0 }; pageIndex < numberOfPages; ++pageIndex)
     {
         auto pageButton { std::make_unique<ChromeButton> (pageNames [pageIndex], ChromeButton::Size::mini) };
@@ -67,6 +67,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
 
     setupEqPage ();
     setupFilterPage ();
+    setupGrainPage ();
     for (auto& page : pages)
         setupControls (page);
     showPage (eqPage);
@@ -115,6 +116,43 @@ void ExtendedChannelPanel::setupFilterPage ()
     page.addColumn ("SPREAD");
     page.addControl (Scope::channel, "FilterExtra", "AMOUNT");
     page.addControl (Scope::channel, "FilterExtraCv", "CV");
+}
+
+void ExtendedChannelPanel::setupGrainPage ()
+{
+    // as the module's Grain and Grain CV pages, each value with its route under it
+    auto& page { pages [grainPage] };
+    page.addColumn ("GRAIN");
+    page.addControl (Scope::channel, "GrainOn", "GRAIN");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainSize", "SIZE");
+    page.addControl (Scope::channel, "GrainSizeCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainOverlap", "OVERLAP");
+    page.addControl (Scope::channel, "GrainOverlapCv", "CV");
+    page.addColumn ("POSITION");
+    page.addControl (Scope::channel, "GrainSpray", "SPRAY");
+    page.addControl (Scope::channel, "GrainSprayCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainScan", "SCAN");
+    page.addControl (Scope::channel, "GrainScanCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainSlide", "SLIDE");
+    page.addControl (Scope::channel, "GrainSlideCv", "CV");
+    page.addColumn ("PITCH");
+    page.addControl (Scope::channel, "GrainDetune", "DETUNE");
+    page.addControl (Scope::channel, "GrainDetuneCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainOctave", "OCTAVE");
+    page.addControl (Scope::channel, "GrainReverse", "REVERSE");
+    page.addColumn ("SHAPE");
+    page.addControl (Scope::channel, "GrainShape", "SHAPE");
+    page.addControl (Scope::channel, "GrainShapeCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainSkew", "SKEW");
+    page.addGap ();
+    page.addControl (Scope::channel, "GrainPan", "PAN");
+    page.addControl (Scope::channel, "GrainPanCv", "CV");
 }
 
 bool ExtendedChannelPanel::hasStereoRightChannel ()
