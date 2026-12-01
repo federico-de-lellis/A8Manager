@@ -78,6 +78,8 @@ public:
     // reads every layout the firmware has written. lines it can not read are kept in otherLines, and problems lists why
     static ExtendedSettings fromText (const juce::String& extraLines);
     static ExtendedSettings fromPreset (juce::ValueTree presetVT);
+    // for reading many values in a row: the settings of the last few presets read are kept, and shared
+    static std::shared_ptr<const ExtendedSettings> readFromPreset (juce::ValueTree presetVT);
 
     // the lines the firmware would write for these settings, in its order, followed by otherLines. a layout newer than this
     // code knows is returned as it was read

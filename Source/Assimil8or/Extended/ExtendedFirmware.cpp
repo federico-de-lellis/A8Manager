@@ -91,11 +91,22 @@ namespace ExtendedFirmware
 
     juce::String formatFrequencyStep (int step)
     {
-        const auto centihertz { getStepCentihertz (step) };
-        const auto wholeHz { (centihertz + kCentihertzPerHz / 2) / kCentihertzPerHz };
-        if (getFrequencyStep (wholeHz * kCentihertzPerHz) == getFrequencyStep (centihertz))
-            return juce::String (wholeHz);
-        return juce::String (centihertz / kCentihertzPerHz) + "." + juce::String (centihertz % kCentihertzPerHz).paddedLeft ('0', 2);
+        // every value of every frequency is formatted when presets are compared, so the text of each step is kept
+        static const auto stepTexts { []
+        {
+            std::array<juce::String, kFrequencyStepMax + 1> texts;
+            for (auto curStep { 0 }; curStep <= kFrequencyStepMax; ++curStep)
+            {
+                const auto centihertz { getStepCentihertz (curStep) };
+                const auto wholeHz { (centihertz + kCentihertzPerHz / 2) / kCentihertzPerHz };
+                if (getFrequencyStep (wholeHz * kCentihertzPerHz) == getFrequencyStep (centihertz))
+                    texts [static_cast<size_t> (curStep)] = juce::String (wholeHz);
+                else
+                    texts [static_cast<size_t> (curStep)] = juce::String (centihertz / kCentihertzPerHz) + "." + juce::String (centihertz % kCentihertzPerHz).paddedLeft ('0', 2);
+            }
+            return texts;
+        } () };
+        return stepTexts [static_cast<size_t> (std::clamp (step, 0, kFrequencyStepMax))];
     }
 
     juce::String getCvSourceName (int cvSource)

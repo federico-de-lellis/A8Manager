@@ -449,16 +449,29 @@ void ExtendedSettings::readLine (const juce::String& line)
 
 ExtendedSettings ExtendedSettings::fromPreset (juce::ValueTree presetVT)
 {
-    // the settings are read for every parameter of every channel and zone, so the last ones read are kept
-    thread_local juce::String lastText;
-    thread_local ExtendedSettings lastSettings;
-    const auto extraLines { PresetProperties (presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no).getExtraLines () };
-    if (extraLines != lastText || extraLines.isEmpty ())
-    {
-        lastSettings = fromText (extraLines);
-        lastText = extraLines;
-    }
-    return lastSettings;
+    return *readFromPreset (presetVT);
+}
+
+std::shared_ptr<const ExtendedSettings> ExtendedSettings::readFromPreset (juce::ValueTree presetVT)
+{
+    // the settings are read for every parameter of every channel and zone, often of two presets in turn (ie. to compare
+    // them), so the last few are kept
+    const auto kNumKept { 4 };
+    thread_local std::array<std::pair<juce::String, std::shared_ptr<const ExtendedSettings>>, kNumKept> keptSettings;
+    thread_local auto nextKept { 0 };
+    static const auto defaultSettings { std::make_shared<const ExtendedSettings> () };
+
+    // read directly, as this is called for every parameter
+    const auto extraLines { presetVT.getProperty (PresetProperties::ExtraLinesPropertyId).toString () };
+    if (extraLines.isEmpty ())
+        return defaultSettings;
+    for (const auto& [text, settings] : keptSettings)
+        if (settings != nullptr && text == extraLines)
+            return settings;
+    auto& kept { keptSettings [static_cast<size_t> (nextKept)] };
+    kept = { extraLines, std::make_shared<const ExtendedSettings> (fromText (extraLines)) };
+    nextKept = (nextKept + 1) % kNumKept;
+    return kept.second;
 }
 
 juce::String ExtendedSettings::toText () const
