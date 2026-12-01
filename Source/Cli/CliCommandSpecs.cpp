@@ -4,6 +4,7 @@
 #include "Commands/ParamsCommands.h"
 #include "Commands/PresetCommands.h"
 #include "Commands/PresetPath.h"
+#include "Commands/MidiCommands.h"
 #include "Commands/SampleCommands.h"
 #include "Commands/ZoneCommands.h"
 
@@ -181,6 +182,30 @@ namespace Cli
                 writeLine (out, "every sample is used by a preset");
             for (const auto& file : unusedList)
                 writeLine (out, juce::File (file.toString ()).getFileName ());
+        }
+
+        void printMidiShow (const CommandResult& result, const GlobalOptions&, std::ostream& out)
+        {
+            for (const auto& setup : *result.data ["setups"].getArray ())
+            {
+                writeLine (out, "MIDI setup " + setup ["setup"].toString () + (static_cast<bool> (setup ["exists"]) ? juce::String () : juce::String (" (no file, default values)")));
+                if (auto labels { setup ["labels"].getDynamicObject () }; labels != nullptr)
+                    for (const auto& property : labels->getProperties ())
+                        writeLine (out, "  " + property.name.toString () + ": " + property.value.toString ());
+            }
+        }
+
+        void printMidiParams (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            for (const auto& parameter : *result.data ["parameters"].getArray ())
+            {
+                writeLine (out, parameter ["name"].toString ().paddedRight (' ', 18) + "default " + parameter ["default"].toString () + ", range " +
+                                parameter ["min"].toString () + " to " + parameter ["max"].toString ());
+                if (globalOptions.verbose)
+                    if (auto labels { parameter ["labels"].getDynamicObject () }; labels != nullptr)
+                        for (const auto& property : labels->getProperties ())
+                            writeLine (out, "    " + property.name.toString () + " = " + property.value.toString ());
+            }
         }
 
         ////////////////////////////////////////////////////////////////////
@@ -482,6 +507,61 @@ namespace Cli
              {
                  return SampleCommands::unused ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--trash"), globalOptions.dryRun });
              }, printUnusedSamples);
+
+        add ("midi", "params", "", "list the MIDI setup values, with their ranges (--verbose for the labels)", {}, {}, 0, 0,
+             [] (const ParsedArgs&, const GlobalOptions&)
+             {
+                 return CommandResult::success ("midi.params", VarObject ().set ("parameters", MidiCommands::describeParameters ()));
+             }, printMidiParams);
+
+        add ("midi", "show", "<folder> [--setup N]", "show the MIDI setups (midi1.yml to midi9.yml) of a folder", { "--setup" }, {}, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             {
+                 MidiCommands::ShowArgs showArgs;
+                 showArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 CommandResult error;
+                 if (! getNumberOption (parsedArgs, "--setup", "midi.show", showArgs.setup, error))
+                     return error;
+                 return MidiCommands::show (showArgs);
+             }, printMidiShow);
+
+        add ("midi", "set", "<folder> <setup> <name> <value> [<name> <value> ...]",
+             "set MIDI setup values by name (mode, assign, basicChannel, ...), as a number or a label",
+             {}, {}, 4, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const auto setup { parseInteger (parsedArgs.positionals [1]) };
+                 if (! setup.has_value ())
+                     return usageError ("midi.set", "the setup must be a number from 1 to 9");
+                 if (parsedArgs.positionals.size () % 2 != 0)
+                     return usageError ("midi.set", "every name needs a value");
+                 MidiCommands::SetArgs setArgs;
+                 setArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 setArgs.setup = setup.value ();
+                 for (auto argIndex { 2 }; argIndex < parsedArgs.positionals.size (); argIndex += 2)
+                     setArgs.values.emplace_back (parsedArgs.positionals [argIndex], parsedArgs.positionals [argIndex + 1]);
+                 setArgs.dryRun = globalOptions.dryRun;
+                 return MidiCommands::set (setArgs);
+             }, printChanges);
+
+        add ("midi", "copy", "<folder> <from-setup> <to-setup> [<to-setup> ...]", "copy one MIDI setup's values to others", {}, {}, 3, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 MidiCommands::CopyArgs copyArgs;
+                 copyArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 for (auto argIndex { 1 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                 {
+                     const auto setup { parseInteger (parsedArgs.positionals [argIndex]) };
+                     if (! setup.has_value ())
+                         return usageError ("midi.copy", "setups must be numbers from 1 to 9");
+                     if (argIndex == 1)
+                         copyArgs.fromSetup = setup.value ();
+                     else
+                         copyArgs.toSetups.push_back (setup.value ());
+                 }
+                 copyArgs.dryRun = globalOptions.dryRun;
+                 return MidiCommands::copy (copyArgs);
+             }, printChanges);
 
         // the zone tools
         auto addZoneCommand = [&add] (ZoneCommands::Operation operation, juce::String verb, juce::String arguments, juce::String summary, bool takesZone, bool takesCount)

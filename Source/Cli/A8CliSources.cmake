@@ -12,6 +12,8 @@ set(A8CLI_CORE_SOURCES
     ${A8CLI_ROOT_DIR}/Source/SystemServices.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetArchive.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/MidiSetup/MidiSetupFile.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/MidiSetup/MidiSetupProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetManagerProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Audio/AudioManager.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Editor/EditManager.cpp
@@ -41,6 +43,8 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.h
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.cpp
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.h
+    ${A8CLI_SOURCE_DIR}/Commands/MidiCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/MidiCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.cpp
     ${A8CLI_SOURCE_DIR}/Commands/ParameterSchema.h
     ${A8CLI_SOURCE_DIR}/Commands/ParameterValues.cpp
