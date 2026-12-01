@@ -1252,6 +1252,53 @@ namespace
                  "Revert should bring back the channel's settings as loaded, Grain On too: " + lines ().joinIntoString (" | "));
     }
 
+    void testExtendedValuesThroughEditManager ()
+    {
+        // the application's editor sets one extended setting at a time through the EditManager
+        const auto presetFile { getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml") };
+        const auto loadedPreset { Cli::PresetFiles::load (presetFile) };
+        Cli::EditSession editSession (presetFile.getParentDirectory ());
+        editSession.load (loadedPreset.presetVT);
+        auto& editManager { editSession.getEditManager () };
+        PresetProperties presetProperties (editSession.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        auto lines = [&presetProperties] { return juce::StringArray::fromLines (presetProperties.getExtraLines ()); };
+        using ExtendedParameterList::Scope;
+        auto parameter = [] (Scope scope, const char* name) -> const ExtendedParameterList::Parameter& { return *ExtendedParameterList::findParameter (scope, name); };
+
+        // the firmware's limits: a shelf goes to 10 dB
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHighGain"), 0, 0, 15.0);
+        require (lines ().contains ("EQ1 : 1 80 150 30 0 1000 -45 12 10021 100 0"), "a shelf's gain should be limited to 10 dB: " + lines ().joinIntoString (" | "));
+
+        // a zone that follows its channel takes a copy of the channel's EQ, then the edit
+        editManager.setExtendedValue (parameter (Scope::zone, "EqMidGain"), 0, 3, -3.0);
+        require (lines ().contains ("EQ1Z4 : 1 80 150 30 0 1000 -30 12 10021 100 0"), "the zone should have a copy of the channel's EQ, edited: " + lines ().joinIntoString (" | "));
+        editManager.setExtendedZoneOwn (0, 3, true, false);
+        require (! lines ().joinIntoString ("\n").contains ("EQ1Z4"), "a zone that follows its channel again has no EQ line");
+        editManager.setExtendedZoneOwn (0, 3, false, true);
+        require (lines ().contains ("FILT1Z4 : 1 798 55 50") && lines ().contains ("FILTR1Z4 : -120"), "a zone given its own filter starts as a copy of the channel's: " + lines ().joinIntoString (" | "));
+        editManager.setExtendedZoneOwn (0, 3, false, false);
+
+        // the same value again leaves the lines alone
+        struct ChangeCounter : public juce::ValueTree::Listener
+        {
+            int changes { 0 };
+            void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { ++changes; }
+        };
+        ChangeCounter changeCounter;
+        auto presetVT { editSession.getPresetVT () };
+        presetVT.addListener (&changeCounter);
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHighGain"), 0, 0, 10.0);
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHpf"), 0, 0, 80);
+        require (changeCounter.changes == 0, "setting the values the preset has should not rewrite its lines");
+
+        // a newer layout is kept as it is
+        presetProperties.setExtraLines ("ExtrasFormat : 4\nEQ1 : 1 2 3", false);
+        require (! editManager.canEditExtendedSettings (), "a newer layout can not be edited");
+        editManager.setExtendedValue (parameter (Scope::channel, "EqOn"), 0, 0, false);
+        presetVT.removeListener (&changeCounter);
+        require (presetProperties.getExtraLines () == "ExtrasFormat : 4\nEQ1 : 1 2 3" && changeCounter.changes == 1, "a newer layout should be left as it is");
+    }
+
     void testZoneDeleteAndDuplicate ()
     {
         TestDataFixture fixture;
@@ -1809,6 +1856,7 @@ int main (int argc, char** argv)
                                              { "extended mix effects", testExtendedMixEffects },
                                              { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
                                              { "extended copy, paste, default, and revert", testExtendedCopyPasteDefaultRevert },
+                                             { "extended values through the EditManager", testExtendedValuesThroughEditManager },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--extended-golden")
             runTests ("extended firmware golden", { { "a8cli's extended output is as recorded", testExtendedGolden } });
