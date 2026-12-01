@@ -17,6 +17,8 @@ public:
     void init (juce::ValueTree presetVT, juce::ValueTree uneditedPresetVT, EditManager* theEditManager, int theChannelIndex);
     // the zone selected in the zone tabs
     void setZoneIndex (int newZoneIndex);
+    // called when the preset's extended settings change, shown or not, ie. for the zone tabs' marks
+    std::function<void ()> onSettingsChanged;
 
 private:
     enum PageIndex
@@ -38,6 +40,18 @@ private:
     std::array<std::unique_ptr<ChromeButton>, numberOfPages> pageButtons;
     std::array<ExtendedPage, numberOfPages> pages;
     juce::Label noticeLabel;
+
+    // the EQ and filter pages edit the channel's, or the selected zone's, as the module's EDIT field does. a zone follows its
+    // channel's until one of its values is edited, and FOLLOW CHANNEL lets it follow again
+    bool editZone { false };
+    juce::Label editLabel;
+    ChromeButton editChannelButton { "CHAN" };
+    ChromeButton editZoneButton { "ZONE 1" };
+    ChromeButton followChannelButton { "FOLLOW CHANNEL" };
+    juce::Label followsChannelLabel;
+    void setEditZone (bool shouldEditZone);
+    bool isZonePage () const;
+    void updateEditControls (const ExtendedSettings& settings);
 
     void setupEqPage ();
     void setupFilterPage ();

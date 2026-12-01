@@ -155,6 +155,7 @@ ChannelEditor::ChannelEditor ()
     // the extended settings cover the stock columns, with the tools and view buttons over them, and under the expanded waveform
     // and the stereo right wash
     addChildComponent (extendedPanel);
+    extendedPanel.onSettingsChanged = [this] () { updateZoneMarks (); };
     toolsButton.toFront (false);
     stockViewButton.setTooltip ("The stock firmware's settings");
     extendedViewButton.setTooltip ("The extended firmware's settings (Tallent Edition): EQ, filter, and more");
@@ -2683,6 +2684,21 @@ void ChannelEditor::setExtendedAvailable (bool isAvailable)
 {
     extendedAvailable = isAvailable;
     updateExtendedView ();
+    updateZoneMarks ();
+}
+
+void ChannelEditor::updateZoneMarks ()
+{
+    const auto presetVT { channelProperties.getValueTree ().getParent () };
+    if (channelIndex < 0 || ! presetVT.isValid ())
+        return;
+    const auto settings { ExtendedSettings::readFromPreset (presetVT) };
+    const auto& channel { settings->channels [static_cast<size_t> (channelIndex)] };
+    for (auto zoneIndex { 0 }; zoneIndex < zoneTabs.getNumTabs (); ++zoneIndex)
+    {
+        const auto& zone { channel.zones [static_cast<size_t> (zoneIndex)] };
+        zoneTabs.setTabMarked (zoneIndex, extendedAvailable && (zone.eq.own || zone.filter.own));
+    }
 }
 
 void ChannelEditor::setExtendedView (bool isExtendedView)

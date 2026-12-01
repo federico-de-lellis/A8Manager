@@ -40,6 +40,31 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     noticeLabel.setText ("These settings are in a newer format than A8Manager knows. They are kept as they are.", juce::NotificationType::dontSendNotification);
     addChildComponent (noticeLabel);
 
+    editLabel.setBorderSize ({ 0, 0, 0, 0 });
+    editLabel.setJustificationType (juce::Justification::centredRight);
+    editLabel.setFont (A8Type::parameterLabel ());
+    editLabel.setText ("EDIT", juce::NotificationType::dontSendNotification);
+    addChildComponent (editLabel);
+    editChannelButton.setTooltip ("Edit the channel's settings, which its zones use unless they have their own");
+    editChannelButton.onClick = [this] () { setEditZone (false); };
+    addChildComponent (editChannelButton);
+    editZoneButton.setTooltip ("Edit the selected zone's own settings. A zone uses its channel's until one of its values is edited");
+    editZoneButton.onClick = [this] () { setEditZone (true); };
+    addChildComponent (editZoneButton);
+    followChannelButton.setTooltip ("The zone uses its channel's settings again, instead of its own");
+    followChannelButton.onClick = [this] ()
+    {
+        editManager->setExtendedZoneOwn (channelIndex, zoneIndex, currentPageIndex == eqPage, false);
+        refresh ();
+    };
+    addChildComponent (followChannelButton);
+    followsChannelLabel.setBorderSize ({ 0, 0, 0, 0 });
+    followsChannelLabel.setJustificationType (juce::Justification::centredLeft);
+    followsChannelLabel.setFont (A8Type::parameterLabel ());
+    followsChannelLabel.setText ("USES THE CHANNEL'S", juce::NotificationType::dontSendNotification);
+    followsChannelLabel.setTooltip ("Edit a value to give the zone its own, starting from the channel's");
+    addChildComponent (followsChannelLabel);
+
     setupEqPage ();
     setupFilterPage ();
     for (auto& page : pages)
@@ -111,6 +136,49 @@ void ExtendedChannelPanel::updateFilterPage (const ExtendedSettings& settings)
     page.findControl ("FilterRightOffset")->setVisible (hasStereoRightChannel ());
 }
 
+bool ExtendedChannelPanel::isZonePage () const
+{
+    return currentPageIndex == eqPage || currentPageIndex == filterPage;
+}
+
+void ExtendedChannelPanel::setEditZone (bool shouldEditZone)
+{
+    editZone = shouldEditZone;
+    refresh ();
+}
+
+void ExtendedChannelPanel::updateEditControls (const ExtendedSettings& settings)
+{
+    const auto showsEdit { isZonePage () };
+    const auto& zone { settings.channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] };
+    const auto zoneHasOwn { currentPageIndex == eqPage ? zone.eq.own : zone.filter.own };
+    editLabel.setVisible (showsEdit);
+    editChannelButton.setVisible (showsEdit);
+    editZoneButton.setVisible (showsEdit);
+    editChannelButton.setToggleState (! editZone, juce::NotificationType::dontSendNotification);
+    editZoneButton.setToggleState (editZone, juce::NotificationType::dontSendNotification);
+    editZoneButton.setButtonText ("ZONE " + juce::String (zoneIndex + 1));
+    followChannelButton.setVisible (showsEdit && editZone && zoneHasOwn);
+    followsChannelLabel.setVisible (showsEdit && editZone && ! zoneHasOwn);
+    if (! showsEdit)
+        return;
+
+    // the zone's own values, or its channel's, dimmed, while it follows them
+    pages [static_cast<size_t> (currentPageIndex)].forEachControl ([this, &settings, zoneHasOwn] (ExtendedControl& control)
+    {
+        const auto& name { control.getParameter ().name };
+        const auto* channelParameter { ExtendedParameterList::findParameter (Scope::channel, name) };
+        const auto* zoneParameter { ExtendedParameterList::findParameter (Scope::zone, name) };
+        jassert (channelParameter != nullptr && zoneParameter != nullptr);
+        if (editZone)
+            control.setParameters (*zoneParameter, zoneHasOwn ? *zoneParameter : *channelParameter);
+        else
+            control.setParameters (*channelParameter, *channelParameter);
+        control.refresh (settings, channelIndex, zoneIndex, editZone && ! zoneHasOwn);
+    });
+    resized ();
+}
+
 void ExtendedChannelPanel::setupControls (ExtendedPage& page)
 {
     page.forEachControl ([this] (ExtendedControl& control)
@@ -178,6 +246,7 @@ void ExtendedChannelPanel::refresh ()
     {
         control.refresh (*settings, channelIndex, zoneIndex, false);
     });
+    updateEditControls (*settings);
     if (currentPageIndex == filterPage)
         updateFilterPage (*settings);
 }
@@ -191,6 +260,8 @@ void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhoseP
     needsRefresh = true;
     if (isShowing ())
         refresh ();
+    if (isExtraLines && onSettingsChanged != nullptr)
+        onSettingsChanged ();
 }
 
 void ExtendedChannelPanel::visibilityChanged ()
@@ -203,6 +274,8 @@ void ExtendedChannelPanel::lookAndFeelChanged ()
 {
     juce::Component::lookAndFeelChanged ();
     noticeLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::warning));
+    editLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::textDim));
+    followsChannelLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::textGhost));
 }
 
 void ExtendedChannelPanel::paint (juce::Graphics& g)
@@ -220,6 +293,19 @@ void ExtendedChannelPanel::resized ()
         xOffset += buttonWidth + kButtonGap;
     }
     noticeLabel.setBounds (juce::Rectangle<int> (xOffset + kMargin, kButtonRowY, getWidth () - xOffset - kMargin * 2, ChromeButton::kMiniHeight));
+
+    // EDIT, at the right of the button row: EDIT [CHAN] [ZONE n] and FOLLOW CHANNEL, or a note that the zone uses the channel's
+    auto editRow { juce::Rectangle<int> (0, kButtonRowY, getWidth () - kMargin, ChromeButton::kMiniHeight) };
+    const auto followWidth { std::max (followChannelButton.getIdealWidth (), 120) };
+    const auto followBounds { editRow.removeFromRight (followWidth) };
+    followChannelButton.setBounds (followBounds);
+    followsChannelLabel.setBounds (followBounds);
+    editRow.removeFromRight (10);
+    editZoneButton.setBounds (editRow.removeFromRight (std::max (editZoneButton.getIdealWidth (), 54)));
+    editRow.removeFromRight (2);
+    editChannelButton.setBounds (editRow.removeFromRight (std::max (editChannelButton.getIdealWidth (), 44)));
+    editRow.removeFromRight (6);
+    editLabel.setBounds (editRow.removeFromRight (40));
     for (auto& page : pages)
         page.setBounds (kMargin, kPageY, getWidth () - kMargin * 2, std::max (page.getPreferredHeight (), getHeight () - kPageY));
 }

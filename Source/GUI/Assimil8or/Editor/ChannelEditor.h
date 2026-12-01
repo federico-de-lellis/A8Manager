@@ -228,6 +228,8 @@ private:
     bool extendedAvailable { false };
     bool extendedView { false };
     void updateExtendedView ();
+    // a zone tab is marked when the zone has an EQ or filter of its own
+    void updateZoneMarks ();
 
     std::array<ZoneEditor, 8> zoneEditors;
     std::array<ZoneProperties, 8> zoneProperties;
