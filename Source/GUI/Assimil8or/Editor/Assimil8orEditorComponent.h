@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "ChannelEditor.h"
 #include "CvInputComboBox.h"
+#include "Extended/ExtendedMixPanel.h"
 #include "../../../Assimil8or/Editor/EditManager.h"
 #include "../../GuiControlProperties.h"
 #include "../../GuiProperties.h"
@@ -107,6 +108,10 @@ private:
     };
     std::array<XfadeGroupControls, 4> xfadeGroups;
     std::array<ChannelEditor, 8> channelEditors;
+    // the extended firmware's mix effects, as a tab after CH 8, while the preset is edited for the extended firmware
+    ExtendedMixPanel extendedMixPanel;
+    static inline const juce::String kMixTabName { "MIX FX" };
+    bool hasMixTab () { return channelTabs.getNumTabs () > static_cast<int> (channelEditors.size ()); }
     void setWaveformExpanded (bool isExpanded);
     // the extended firmware's settings: whether they can be shown (ExtendedFirmwareMode), and whether they are, for every channel
     bool extendedView { false };

@@ -222,6 +222,8 @@ set(GUI_EDITOR_EXTENDED_FILES
     Source/GUI/Assimil8or/Editor/Extended/ExtendedControl.h
     Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.cpp
     Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.h
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedMixPanel.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedMixPanel.h
     Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.cpp
     Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.h)
 
