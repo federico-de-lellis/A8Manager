@@ -152,8 +152,10 @@ ChannelEditor::ChannelEditor ()
     // over everything else, once it is shown
     expandedWaveformPanel.waveformDisplay.onExpandToggle = [this] () { requestWaveformExpanded (false); };
     expandedWaveformPanel.setCollapsedDisplay (&sampleWaveformDisplay);
-    // the extended settings cover the stock columns, under the expanded waveform and the stereo right wash
+    // the extended settings cover the stock columns, with the tools and view buttons over them, and under the expanded waveform
+    // and the stereo right wash
     addChildComponent (extendedPanel);
+    toolsButton.toFront (false);
     stockViewButton.setTooltip ("The stock firmware's settings");
     extendedViewButton.setTooltip ("The extended firmware's settings (Tallent Edition): EQ, filter, and more");
     stockViewButton.onClick = [this] () { if (onExtendedViewChange != nullptr) onExtendedViewChange (false); else setExtendedView (false); };
@@ -2626,7 +2628,7 @@ void ChannelEditor::resized ()
     // zone tabs, lines up on the left with the parameter columns, and keeps the small waveform's gap to
     // the zones and its bottom edge.
     expandedWaveformPanel.setBounds (getLocalBounds ().withRight (zoneTabs.getX ()));
-    extendedPanel.setBounds (getLocalBounds ().withRight (zoneTabs.getX ()).withBottom (toolsButton.getY () - 3));
+    extendedPanel.setBounds (getLocalBounds ().withRight (zoneTabs.getX ()));
     expandedWaveformPanel.setExpandedWaveformBounds (juce::Rectangle<int>::leftTopRightBottom (15, zoneTabs.getY (),
                                                                                                sampleWaveformDisplay.getRight (),
                                                                                                sampleWaveformDisplay.getBottom ()));
