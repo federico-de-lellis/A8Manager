@@ -8,6 +8,9 @@
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/PresetArchive.h"
 #include "Cli/Commands/EditSession.h"
+#include "Cli/Commands/MidiCommands.h"
+#include "Cli/Commands/SyncCommands.h"
+#include "Cli/Commands/ValidateCommands.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include <iostream>
 #include <sstream>
@@ -1020,6 +1023,181 @@ namespace
         require (fixture.other.getNumberOfChildFiles (juce::File::findDirectories, "temp_*") == 0, "the temporary folder was left behind");
     }
 
+    ////////////////////////////////////////////////////////////////////
+    // MIDI setups
+    ////////////////////////////////////////////////////////////////////
+    void testMidiShowAndSet ()
+    {
+        TestDataFixture fixture;
+        const auto shown { Cli::MidiCommands::show ({ fixture.data, 1 }) };
+        require (shown.isOk () && static_cast<bool> (shown.data ["setups"][0]["exists"]) && shown.data ["setups"][0]["labels"]["mode"].toString () == "Uni", "midi1.yml should be read, in Uni mode");
+        require (static_cast<int> (shown.data ["setups"][0]["values"]["basicChannel"]) == 1, "the basic channel is shown as 1-16");
+        const auto missing { Cli::MidiCommands::show ({ fixture.data, 2 }) };
+        require (! static_cast<bool> (missing.data ["setups"][0]["exists"]) && static_cast<int> (missing.data ["setups"][0]["values"]["velocityDepth"]) == 32, "a missing setup has the defaults");
+
+        // the mode comes first, and picks the first Multi assignment
+        const auto set { Cli::MidiCommands::set ({ fixture.data, 1, { { "basicChannel", "10" }, { "mode", "multi" }, { "indexBaseKey", "C3" } }, false }) };
+        require (set.isOk () && set.warnings.size () == 1, "set failed: " + set.errorMessage);
+        const auto text { readFile (fixture.data.getChildFile ("midi1.yml")) };
+        require (text.contains ("mode : 2") && text.contains ("assign : 10") && text.contains ("basicchannel : 9") && text.contains ("indexbasekey : 60"), "midi1.yml was not written as expected:\n" + text);
+
+        require (Cli::MidiCommands::set ({ fixture.data, 1, { { "assign", "3" } }, false }).errorCode == Cli::ErrorCode::valueOutOfRange, "assignment 3 is not available in Multi mode");
+        require (Cli::MidiCommands::set ({ fixture.data, 1, { { "velocityDepth", "200" } }, false }).errorCode == Cli::ErrorCode::valueOutOfRange, "velocity depth 200 is out of range");
+        require (Cli::MidiCommands::set ({ fixture.data, 1, { { "volume", "3" } }, false }).errorCode == Cli::ErrorCode::unknownParameter, "volume is not a MIDI setup value");
+        require (Cli::MidiCommands::set ({ fixture.data, 10, { { "mode", "1" } }, false }).errorCode == Cli::ErrorCode::valueOutOfRange, "there is no setup 10");
+
+        const auto unchanged { Cli::MidiCommands::set ({ fixture.data, 1, { { "mode", "Multi" } }, false }) };
+        require (unchanged.isOk () && unchanged.changes.empty () && readFile (fixture.data.getChildFile ("midi1.yml")) == text, "setting the same value should not write the file");
+
+        const auto copied { Cli::MidiCommands::copy ({ fixture.data, 1, { 3, 4 }, false }) };
+        require (copied.isOk () && copied.changes.size () == 2 && readFile (fixture.data.getChildFile ("midi4.yml")) == text, "copy should write midi3.yml and midi4.yml like midi1.yml");
+    }
+
+    ////////////////////////////////////////////////////////////////////
+    // validate
+    ////////////////////////////////////////////////////////////////////
+    // a folder with one preset that uses three samples, and nothing wrong
+    juce::File makeCleanFolder (TestDataFixture& fixture)
+    {
+        const auto folder { fixture.root.getChildFile ("card/Kit") };
+        require (folder.createDirectory ().wasOk (), "could not create the folder");
+        for (auto sampleNumber { 1 }; sampleNumber <= 3; ++sampleNumber)
+            require (fixture.data.getChildFile ("TestPreset/" + juce::String (sampleNumber) + ".wav").copyFileTo (folder.getChildFile (juce::String (sampleNumber) + ".wav")), "could not copy a sample");
+        Cli::PresetCommands::CreateArgs createArgs;
+        createArgs.folder = folder;
+        createArgs.name = "Clean";
+        require (Cli::PresetCommands::create (createArgs).isOk (), "could not create the preset");
+        require (Cli::PresetCommands::set ({ folder.getChildFile ("prst001.yml"), { { "channel.1.zone.1.Sample", "1.wav" }, { "channel.2.zone.1.Sample", "2.wav" }, { "channel.3.zone.1.Sample", "3.wav" } },
+                                             writeOptions () }).isOk (), "could not assign the samples");
+        return folder;
+    }
+
+    void testValidateCleanAndProblems ()
+    {
+        TestDataFixture fixture;
+        const auto folder { makeCleanFolder (fixture) };
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder.getParentDirectory ();
+        const auto clean { Cli::ValidateCommands::validate (validateArgs) };
+        require (clean.isOk () && ! clean.outcome.has_value () && static_cast<int> (clean.data ["summary"]["errors"]) == 0, "a clean card should have no errors");
+
+        // the checks are the application's: a missing sample, a float WAV, a long name
+        require (folder.getChildFile ("3.wav").deleteFile (), "could not remove 3.wav");
+        writeFloatWav (folder.getChildFile ("float.wav"));
+        require (folder.getChildFile ("1.wav").copyFileTo (folder.getChildFile ("a sample name that is much longer than forty seven characters.wav")), "could not copy");
+        require (folder.getChildFile ("._1.wav").replaceWithText ("x") && folder.getParentDirectory ().getChildFile (".DS_Store").replaceWithText ("x"), "could not write the metadata");
+        const auto problems { Cli::ValidateCommands::validate (validateArgs) };
+        require (problems.isOk () && problems.outcome == Cli::ErrorCode::validationFailed && problems.getExitCode () == 5, "errors should give the VALIDATION_FAILED outcome");
+        require (static_cast<int> (problems.data ["summary"]["errors"]) == 3, "expected 3 errors, got " + problems.data ["summary"]["errors"].toString ());
+        require (static_cast<int> (problems.data ["summary"]["macosMetadata"]) == 2, "the ._ file and .DS_Store should be found");
+    }
+
+    void testValidateFixes ()
+    {
+        TestDataFixture fixture;
+        const auto folder { makeCleanFolder (fixture) };
+        const auto presetFile { folder.getChildFile ("prst001.yml") };
+        // a long sample name, an .aif, and a missing sample that is in another folder
+        const auto longName { juce::String ("a sample name that is much longer than forty seven characters.wav") };
+        require (folder.getChildFile ("1.wav").moveFileTo (folder.getChildFile (longName)), "could not rename 1.wav");
+        writeAiff (folder.getChildFile ("tone.aif"));
+        require (folder.getChildFile ("3.wav").moveFileTo (fixture.other.getChildFile ("3.wav")), "could not move 3.wav");
+        require (Cli::PresetCommands::set ({ presetFile, { { "channel.1.zone.1.Sample", "short.wav" }, { "channel.4.zone.1.Sample", "tone.aif" } }, writeOptions () }).isOk (), "could not set up");
+        require (presetFile.replaceWithText (readFile (presetFile).replace ("short.wav", longName)), "could not use the long name");
+
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder.getParentDirectory ();
+        validateArgs.fixNames = true;
+        validateArgs.fixFormats = true;
+        validateArgs.locateFolder = fixture.other;
+        validateArgs.writeOptions = writeOptions (true);
+        const auto textBefore { readFile (presetFile) };
+        const auto dryRun { Cli::ValidateCommands::validate (validateArgs) };
+        require (dryRun.isOk () && ! dryRun.changes.empty () && readFile (presetFile) == textBefore && folder.getChildFile (longName).exists (), "a dry run should change nothing");
+
+        validateArgs.writeOptions = writeOptions ();
+        const auto fixed { Cli::ValidateCommands::validate (validateArgs) };
+        require (fixed.isOk () && ! fixed.outcome.has_value (), "the fixes should leave no errors: " + juce::JSON::toString (fixed.data ["results"]));
+        const auto newName { showZone (presetFile, 1, 1, "Sample").toString () };
+        require (newName.length () <= 47 && folder.getChildFile (newName).existsAsFile () && ! folder.getChildFile (longName).exists (), "the long sample was not renamed, with the preset updated");
+        require (showZone (presetFile, 4, 1, "Sample").toString () == "tone.wav" && ! folder.getChildFile ("tone.aif").exists () && fixture.getNumTrashed () == 1, "tone.aif should be converted, and trashed");
+        require (Cli::FileOps::haveSameContents (fixture.other.getChildFile ("3.wav"), folder.getChildFile ("3.wav")), "the missing sample should be copied in");
+    }
+
+    void testCleanMacMetadata ()
+    {
+        TestDataFixture fixture;
+        const auto folder { makeCleanFolder (fixture) };
+        const auto card { folder.getParentDirectory () };
+        require (folder.getChildFile ("._1.wav").replaceWithText ("x") && card.getChildFile (".DS_Store").replaceWithText ("x") && card.getChildFile (".fseventsd/a").create ().wasOk (),
+                 "could not write the metadata");
+        require (Cli::ValidateCommands::cleanMacMetadata ({ card, true, true }).changes.size () == 4 && folder.getChildFile ("._1.wav").exists (), "a dry run should list 3 removals and the never index file, and change nothing");
+        const auto cleaned { Cli::ValidateCommands::cleanMacMetadata ({ card, true, false }) };
+        require (cleaned.isOk () && ! folder.getChildFile ("._1.wav").exists () && ! card.getChildFile (".fseventsd").exists () && card.getChildFile (".metadata_never_index").exists (),
+                 "the metadata should be gone, and .metadata_never_index added");
+        require (folder.getChildFile ("1.wav").existsAsFile (), "a sample was removed");
+        require (! Cli::FileOps::storesAttributesInAppleDoubleFiles (card), "the temporary folder is not on a FAT volume");
+    }
+
+    ////////////////////////////////////////////////////////////////////
+    // sync
+    ////////////////////////////////////////////////////////////////////
+    void testSync ()
+    {
+        TestDataFixture fixture;
+        const auto local { makeCleanFolder (fixture).getParentDirectory () };
+        const auto card { fixture.root.getChildFile ("fake card") };
+        const auto backups { fixture.root.getChildFile ("backups") };
+        require (card.getChildFile ("Old/old.wav").create ().wasOk () && card.getChildFile ("Kit").createDirectory ().wasOk () &&
+                 card.getChildFile ("Kit/2.wav").replaceWithText ("an old version"), "could not set up the card");
+
+        Cli::SyncCommands::SyncArgs syncArgs;
+        syncArgs.source = local;
+        syncArgs.destination = card;
+        syncArgs.backupFolder = backups;
+        require (Cli::SyncCommands::sync (syncArgs).errorCode == Cli::ErrorCode::refused, "a destination outside /Volumes needs allowAnyDestination");
+        syncArgs.allowAnyDestination = true;
+
+        const auto plan { Cli::SyncCommands::plan (syncArgs) };
+        const auto& summary { plan.data ["summary"] };
+        require (static_cast<int> (summary ["new"]) == 3 && static_cast<int> (summary ["changed"]) == 1 && static_cast<int> (summary ["extraOnCard"]) == 1, "the plan is wrong: " + juce::JSON::toString (summary));
+        syncArgs.dryRun = true;
+        require (Cli::SyncCommands::sync (syncArgs).isOk () && readFile (card.getChildFile ("Kit/2.wav")) == "an old version" && ! backups.exists (), "a dry run changed something");
+
+        syncArgs.dryRun = false;
+        const auto synced { Cli::SyncCommands::sync (syncArgs) };
+        require (synced.isOk (), "sync failed: " + synced.errorMessage);
+        for (const auto name : { "Kit/1.wav", "Kit/2.wav", "Kit/3.wav", "Kit/prst001.yml" })
+            require (Cli::FileOps::haveSameContents (local.getChildFile (name), card.getChildFile (name)), juce::String (name) + " was not copied exactly");
+        require (card.getChildFile ("Old/old.wav").exists (), "files only on the card are kept without deleteExtra");
+        const auto backup { juce::File (synced.data ["backup"].toString ()) };
+        require (backup.isAChildOf (backups) && readFile (backup.getChildFile ("Kit/2.wav")) == "an old version" && backup.getChildFile ("Old/old.wav").exists (), "the backup should hold the card as it was");
+
+        const auto again { Cli::SyncCommands::sync (syncArgs) };
+        require (again.isOk () && again.changes.empty () && again.data ["backup"].isVoid () && static_cast<int> (again.data ["summary"]["unchanged"]) == 4, "a second sync should change nothing, and make no backup");
+
+        syncArgs.deleteExtra = true;
+        const auto deleted { Cli::SyncCommands::sync (syncArgs) };
+        require (deleted.isOk () && ! card.getChildFile ("Old").exists (), "deleteExtra should remove the extra file and its folder");
+
+        syncArgs.destination = local.getChildFile ("Kit");
+        require (Cli::SyncCommands::sync (syncArgs).errorCode == Cli::ErrorCode::refused, "a destination inside the source should be refused");
+    }
+
+    void testFrontEndSyncNeedsConfirmation ()
+    {
+        TestDataFixture fixture;
+        const auto local { makeCleanFolder (fixture).getParentDirectory () };
+        const auto card { fixture.root.getChildFile ("fake card") };
+        require (card.createDirectory ().wasOk (), "could not create the card");
+        std::istringstream noInput;
+        std::ostringstream out, err;
+        Cli::CliApp cliApp;
+        require (cliApp.run ({ "sync", local.getFullPathName (), card.getFullPathName (), "--allow-any-dest", "--backup-dir", fixture.root.getChildFile ("backups").getFullPathName () }, out, err, noInput) == 6,
+                 "sync without --yes, and not interactive, should be refused");
+        require (card.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0, "the refused sync changed the card");
+    }
+
 }
 
 int main (int argc, char** argv)
@@ -1028,7 +1206,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives | --application-paths");
+        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives | --application-paths | --midi | --validate | --sync");
         const juce::String selection { argv [1] };
         if (selection == "--params")
             runTests ("params", { { "params list covers every parameter", testParamsListCoversEveryParameter },
@@ -1082,6 +1260,15 @@ int main (int argc, char** argv)
         else if (selection == "--application-paths")
             runTests ("application paths", { { "EditManager reports assignment failures", testEditManagerReportsAssignFailures },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
+        else if (selection == "--midi")
+            runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });
+        else if (selection == "--validate")
+            runTests ("validate", { { "validate a clean folder and one with problems", testValidateCleanAndProblems },
+                                    { "validate fixes", testValidateFixes },
+                                    { "clean macOS metadata", testCleanMacMetadata } });
+        else if (selection == "--sync")
+            runTests ("sync", { { "sync", testSync },
+                                { "sync needs confirmation", testFrontEndSyncNeedsConfirmation } });
         else
             require (false, "Unknown test selection: " + selection);
     }

@@ -1,5 +1,6 @@
 #include "CliApp.h"
 #include "CliText.h"
+#include "Commands/FileOps.h"
 
 namespace Cli
 {
@@ -198,6 +199,8 @@ namespace Cli
             result = CommandResult::failure (commandName, ErrorCode::internal, juce::String ("internal error: ") + exception.what ());
         }
         result.dryRun = globalOptions.dryRun;
+        // files written to a card should not get ._ files
+        FileOps::removeAppleDoubleFiles (result);
         printResult (result, commandSpec, globalOptions, out, err);
         return result.getExitCode ();
     }

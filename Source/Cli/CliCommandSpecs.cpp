@@ -6,6 +6,8 @@
 #include "Commands/PresetPath.h"
 #include "Commands/MidiCommands.h"
 #include "Commands/SampleCommands.h"
+#include "Commands/SyncCommands.h"
+#include <unistd.h>
 #include "Commands/ValidateCommands.h"
 #include "Commands/ZoneCommands.h"
 
@@ -233,6 +235,36 @@ namespace Cli
             writeLine (out, juce::String (static_cast<int> (summary ["errors"])) + " errors, " + juce::String (static_cast<int> (summary ["warnings"])) + " warnings in " + folder.getFullPathName ());
             if (const auto numMetadata { static_cast<int> (summary ["macosMetadata"]) }; numMetadata > 0)
                 writeLine (out, juce::String (numMetadata) + " macOS metadata files/folders. 'a8cli clean-macos " + folder.getFullPathName () + "' removes them");
+        }
+
+        void printSyncPlan (const juce::var& data, std::ostream& out)
+        {
+            const auto& summary { data ["summary"] };
+            writeLine (out, "sync " + data ["source"].toString () + " -> " + data ["destination"].toString ());
+            writeLine (out, "  " + summary ["new"].toString () + " new, " + summary ["changed"].toString () + " changed, " + summary ["unchanged"].toString () + " unchanged, " +
+                            summary ["extraOnCard"].toString () + " only on the card" + (static_cast<bool> (summary ["deleteExtra"]) ? juce::String (" (to be deleted)") : juce::String (" (kept)")) +
+                            ", " + juce::File::descriptionOfSizeInBytes (static_cast<juce::int64> (summary ["bytesToCopy"])) + " to copy");
+            for (const auto& [listName, label] : std::vector<std::pair<juce::String, juce::String>> { { "newFiles", "new" }, { "changedFiles", "changed" }, { "extraFiles", "only on card" } })
+            {
+                const auto& files { *data [juce::Identifier (listName)].getArray () };
+                for (auto fileIndex { 0 }; fileIndex < files.size () && fileIndex < 20; ++fileIndex)
+                    writeLine (out, "    " + label.paddedRight (' ', 13) + files [fileIndex].toString ());
+                if (files.size () > 20)
+                    writeLine (out, "    " + label.paddedRight (' ', 13) + "... and " + juce::String (files.size () - 20) + " more");
+            }
+        }
+
+        void printSync (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            printSyncPlan (result.data, out);
+            if (result.dryRun)
+                return;
+            if (result.data ["backup"].isString ())
+                writeLine (out, "the card's previous contents were backed up to " + result.data ["backup"].toString ());
+            if (globalOptions.verbose)
+                printChanges (result, globalOptions, out);
+            else
+                writeLine (out, juce::String (static_cast<int> (result.changes.size ())) + " change(s) made");
         }
 
         ////////////////////////////////////////////////////////////////////
@@ -630,6 +662,46 @@ namespace Cli
              {
                  return ValidateCommands::cleanMacMetadata ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--no-index"), globalOptions.dryRun });
              }, printChanges);
+
+        add ("sync", "", "<local-folder> <card> [--delete] [--backup-dir DIR] [--no-backup] [--clean-macos] [--no-index] [--yes] [--allow-any-dest]",
+             "copy a local folder to the card, after backing the card up. shows what will change and asks first (--yes to skip, required when not interactive)",
+             { "--backup-dir" }, { "--delete", "--no-backup", "--clean-macos", "--no-index", "--yes", "--allow-any-dest" }, 2, 2,
+             [this] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 SyncCommands::SyncArgs syncArgs;
+                 syncArgs.source = getFileArgument (parsedArgs.positionals [0]);
+                 syncArgs.destination = getFileArgument (parsedArgs.positionals [1]);
+                 if (const auto backupFolder { parsedArgs.getOption ("--backup-dir") }; backupFolder.has_value ())
+                     syncArgs.backupFolder = getFileArgument (backupFolder.value ());
+                 syncArgs.backup = ! parsedArgs.hasFlag ("--no-backup");
+                 syncArgs.deleteExtra = parsedArgs.hasFlag ("--delete");
+                 syncArgs.cleanMacMetadata = parsedArgs.hasFlag ("--clean-macos");
+                 syncArgs.preventIndexing = parsedArgs.hasFlag ("--no-index");
+                 syncArgs.allowAnyDestination = parsedArgs.hasFlag ("--allow-any-dest");
+                 syncArgs.dryRun = globalOptions.dryRun;
+                 if (globalOptions.dryRun)
+                     return SyncCommands::sync (syncArgs);
+
+                 // the summary comes first, and the sync only happens once it is confirmed
+                 if (! parsedArgs.hasFlag ("--yes"))
+                 {
+                     const auto plan { SyncCommands::plan (syncArgs) };
+                     if (! plan.isOk ())
+                         return plan;
+                     const auto isInteractive { input == &std::cin && isatty (STDIN_FILENO) != 0 && ! globalOptions.json };
+                     if (! isInteractive)
+                         return CommandResult::failure ("sync", ErrorCode::refused, "sync changes the card, so it has to be confirmed. run it with --dry-run to see what it would do, then with --yes", plan.data);
+                     printSyncPlan (plan.data, std::cerr);
+                     std::cerr << "continue? [y/N] ";
+                     std::string answer;
+                     std::getline (*input, answer);
+                     if (! juce::String (answer).trim ().equalsIgnoreCase ("y") && ! juce::String (answer).trim ().equalsIgnoreCase ("yes"))
+                         return CommandResult::failure ("sync", ErrorCode::refused, "the sync was not confirmed. nothing was changed");
+                 }
+                 if (! globalOptions.quiet && ! globalOptions.json)
+                     syncArgs.onProgress = [] (juce::String progress) { std::cerr << progress.toStdString () << "\n"; };
+                 return SyncCommands::sync (syncArgs);
+             }, printSync);
 
         // the zone tools
         auto addZoneCommand = [&add] (ZoneCommands::Operation operation, juce::String verb, juce::String arguments, juce::String summary, bool takesZone, bool takesCount)

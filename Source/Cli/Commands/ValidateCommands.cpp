@@ -296,6 +296,8 @@ namespace Cli
                 {
                     if (! args.dryRun && ! neverIndexFile.create ().wasOk ())
                         return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not create " + neverIndexFile.getFullPathName ());
+                    if (! args.dryRun)
+                        FileOps::removeAppleDoubleFile (neverIndexFile);
                     FileChange fileChange;
                     fileChange.file = neverIndexFile.getFullPathName ();
                     fileChange.action = "created";

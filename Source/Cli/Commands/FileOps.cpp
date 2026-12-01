@@ -1,4 +1,5 @@
 #include "FileOps.h"
+#include <sys/mount.h>
 
 namespace Cli
 {
@@ -21,6 +22,38 @@ namespace Cli
         void setTrashHandler (std::function<bool (juce::File)> trashHandler)
         {
             getTrashHandler () = trashHandler;
+        }
+
+        bool storesAttributesInAppleDoubleFiles (juce::File file)
+        {
+           #if JUCE_MAC
+            struct statfs fileSystemInfo;
+            const auto path { (file.exists () ? file : file.getParentDirectory ()).getFullPathName () };
+            if (statfs (path.toRawUTF8 (), &fileSystemInfo) != 0)
+                return false;
+            const juce::String fileSystemType { fileSystemInfo.f_fstypename };
+            return fileSystemType.equalsIgnoreCase ("msdos") || fileSystemType.equalsIgnoreCase ("exfat");
+           #else
+            juce::ignoreUnused (file);
+            return false;
+           #endif
+        }
+
+        void removeAppleDoubleFile (juce::File file)
+        {
+            if (file.getFileName ().startsWith ("._") || ! storesAttributesInAppleDoubleFiles (file))
+                return;
+            if (const auto appleDoubleFile { file.getSiblingFile ("._" + file.getFileName ()) }; appleDoubleFile.existsAsFile ())
+                appleDoubleFile.deleteFile ();
+        }
+
+        void removeAppleDoubleFiles (const CommandResult& result)
+        {
+            if (! result.isOk () || result.dryRun)
+                return;
+            for (const auto& fileChange : result.changes)
+                if (fileChange.action != "trashed" && fileChange.action != "deleted")
+                    removeAppleDoubleFile (juce::File (fileChange.file));
         }
 
         juce::String copyFileData (juce::File source, juce::File destination)

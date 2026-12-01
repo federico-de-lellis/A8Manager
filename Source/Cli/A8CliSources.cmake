@@ -69,6 +69,8 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/PresetPath.h
     ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/SyncCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/SyncCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/ValidateCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/ValidateCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/ZoneCommands.cpp
