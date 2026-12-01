@@ -2,8 +2,8 @@
 
 #include "ParameterSchema.h"
 
-// the settings of the extended firmware (Tallent Edition), as parameters. they are kept in the preset's extra lines, and
-// read and written through ExtendedSettings, in the units the firmware shows (Hz, dB, ms, %)
+// the settings of the extended firmware (Tallent Edition), as parameters. they are listed in ExtendedParameterList, kept in
+// the preset's extra lines, and read and written through ExtendedSettings, in the units the firmware shows (Hz, dB, ms, %)
 namespace Cli
 {
     namespace ExtendedParameters

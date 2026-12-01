@@ -13,6 +13,7 @@ set(A8CLI_CORE_SOURCES
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetArchive.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Extended/ExtendedFirmware.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Extended/ExtendedParameterList.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Extended/ExtendedSettings.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Fixer/FixerEntryProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Fixer/FixerHelpers.cpp

@@ -45,6 +45,7 @@ juce_generate_juce_header(A8ManagerExtendedTests)
 target_sources(A8ManagerExtendedTests PRIVATE
     ExtendedTests.cpp
     ../Source/Assimil8or/Extended/ExtendedFirmware.cpp
+    ../Source/Assimil8or/Extended/ExtendedParameterList.cpp
     ../Source/Assimil8or/Extended/ExtendedSettings.cpp
     ../Source/Assimil8or/FileTypeHelpers.cpp
     ../Source/Assimil8or/Preset/ChannelProperties.cpp
