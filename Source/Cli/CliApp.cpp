@@ -24,8 +24,17 @@ namespace Cli
         writeLine (stream, "usage: " + kToolName + " <command> [arguments] [--json] [--dry-run] [--verbose] [--quiet]");
         writeLine (stream, "");
         writeLine (stream, "commands:");
-        for (const auto& commandSpec : getCommandSpecs ())
-            writeLine (stream, "  " + (commandSpec.noun + " " + commandSpec.verb).trim ().paddedRight (' ', 16) + commandSpec.summary);
+        // grouped by noun, in the order the nouns first appear
+        auto commandSpecs { getCommandSpecs () };
+        juce::StringArray nouns;
+        for (const auto& commandSpec : commandSpecs)
+            nouns.addIfNotAlreadyThere (commandSpec.noun);
+        std::stable_sort (commandSpecs.begin (), commandSpecs.end (), [&nouns] (const CommandSpec& first, const CommandSpec& second)
+        {
+            return nouns.indexOf (first.noun) < nouns.indexOf (second.noun);
+        });
+        for (const auto& commandSpec : commandSpecs)
+            writeLine (stream, "  " + (commandSpec.noun + " " + commandSpec.verb).trim ().paddedRight (' ', 21) + commandSpec.summary);
         writeLine (stream, "");
         writeLine (stream, "global options:");
         writeLine (stream, "  --json      print the result as JSON (errors as JSON on stderr)");
