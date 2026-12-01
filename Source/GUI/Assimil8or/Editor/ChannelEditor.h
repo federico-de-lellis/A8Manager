@@ -93,13 +93,7 @@ public:
     std::function<void (int channelIndex, int zoneIndex)> onActiveZoneChanged;
 
 private:
-    enum class VoltageBalanceType
-    {
-        distributeAcross5V,
-        distributeAcross10V,
-        distribute1vPerOct,
-        distribute1vPerOctMajor
-    };
+    using VoltageBalanceType = EditManager::VoltageBalanceType;
     AppProperties appProperties;
     ChannelProperties channelProperties;
     ChannelProperties uneditedChannelProperties;

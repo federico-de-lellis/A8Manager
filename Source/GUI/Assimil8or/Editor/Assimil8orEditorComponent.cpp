@@ -539,43 +539,20 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
                 juce::PopupMenu cloneMenu;
                 cloneMenu.addSubMenu ("Channel Settings", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
+                    editManager->cloneChannelSettings (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("Zones", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-                    {
-                        ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                        destZoneProperties.copyFrom (zonePropertiesVT, false);
-                        return true;
-                    });
+                    editManager->cloneChannelZones (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("Settings and Zones", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
-
-                    channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-                    {
-                        ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                        destZoneProperties.copyFrom (zonePropertiesVT, false);
-                        return true;
-                    });
+                    editManager->cloneChannelSettings (channelIndex, destChannelProperties.getId () - 1);
+                    editManager->cloneChannelZones (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("MinVoltages", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    if (const auto destNumUsedZones { editManager->getNumUsedZones (destChannelProperties.getId () - 1) };
-                        destNumUsedZones > 1)
-                    {
-                        channelProperties[static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties, destNumUsedZones] (juce::ValueTree zonePropertiesVT, int curZoneIndex)
-                        {
-                            if (curZoneIndex == destNumUsedZones - 1)
-                                return false;
-                            ZoneProperties srcZone (zonePropertiesVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                            ZoneProperties destZone (destChannelProperties.getZoneVT (curZoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                            destZone.setMinVoltage (srcZone.getMinVoltage (), false);
-                            return true;
-                        });
-                    }
+                    editManager->cloneChannelMinVoltages (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 toolsMenu.addSubMenu ("Clone", cloneMenu);
             }
