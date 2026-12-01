@@ -72,6 +72,16 @@ struct ExtendedChannel
     std::array<ExtendedZone, ExtendedFirmware::kZones> zones;
 };
 
+// a channel's own settings, without its zones': what the module copies with a channel, the mix effects part included
+struct ExtendedChannelSettings
+{
+    ExtendedEq eq;
+    ExtendedFilter filter;
+    ExtendedGrain grain;
+    ExtendedTimeLock timeLock;
+    std::vector<int> mixValues; // the channel's compressor, sends, send routes, and send point, in a fixed order
+};
+
 class ExtendedSettings
 {
 public:
@@ -116,6 +126,9 @@ public:
     // the channel's EQ, filter, grain, Time Lock, and mix effects settings, but not its zones'. Grain On stays as it is, as one
     // channel plays grains
     void copyChannelSettings (int fromChannelIndex, int toChannelIndex);
+    ExtendedChannelSettings getChannelSettings (int channelIndex) const;
+    // keepGrainOn leaves the channel's Grain On as it is, as a channel copy on the module does
+    void setChannelSettings (int channelIndex, const ExtendedChannelSettings& channelSettings, bool keepGrainOn);
 
     std::array<ExtendedChannel, ExtendedFirmware::kChannels> channels;
     std::array<uint8_t, ExtendedFirmware::kMixEffectsBytes> mixEffects {};

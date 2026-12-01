@@ -684,30 +684,54 @@ void ExtendedSettings::clearZone (int channelIndex, int zoneIndex)
     channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] = {};
 }
 
+namespace
+{
+    // the channel's part of the mix effects: its compressor, sends, send routes, and send point (mix_channel_get)
+    std::vector<int> getMixChannelOffsets (int channelIndex)
+    {
+        std::vector<int> mixOffsets;
+        for (auto field { 0 }; field < kMixCompFields; ++field)
+            mixOffsets.emplace_back (getMixCompOffset (channelIndex, field));
+        for (const auto isDelay : { false, true })
+        {
+            mixOffsets.emplace_back (getMixSendOffset (channelIndex, isDelay));
+            mixOffsets.emplace_back (getMixSendRouteOffset (channelIndex, isDelay));
+            mixOffsets.emplace_back (getMixSendRouteOffset (channelIndex, isDelay) + 1);
+        }
+        mixOffsets.emplace_back (getMixSendPointOffset (channelIndex));
+        return mixOffsets;
+    }
+}
+
 void ExtendedSettings::copyChannelSettings (int fromChannelIndex, int toChannelIndex)
 {
-    const auto& from { channels [static_cast<size_t> (fromChannelIndex)] };
-    auto& to { channels [static_cast<size_t> (toChannelIndex)] };
-    const auto destinationGrainOn { to.grain.values [grainOn] };
-    to.eq = from.eq;
-    to.filter = from.filter;
-    to.grain = from.grain;
-    to.grain.values [grainOn] = destinationGrainOn;
-    to.timeLock = from.timeLock;
+    setChannelSettings (toChannelIndex, getChannelSettings (fromChannelIndex), true);
+}
 
-    // the channel's part of the mix effects: its compressor, sends, send point, and send routes (mix_channel_put)
-    std::vector<std::pair<int, int>> mixOffsets;
-    for (auto field { 0 }; field < kMixCompFields; ++field)
-        mixOffsets.emplace_back (getMixCompOffset (fromChannelIndex, field), getMixCompOffset (toChannelIndex, field));
-    for (const auto isDelay : { false, true })
-    {
-        mixOffsets.emplace_back (getMixSendOffset (fromChannelIndex, isDelay), getMixSendOffset (toChannelIndex, isDelay));
-        mixOffsets.emplace_back (getMixSendRouteOffset (fromChannelIndex, isDelay), getMixSendRouteOffset (toChannelIndex, isDelay));
-        mixOffsets.emplace_back (getMixSendRouteOffset (fromChannelIndex, isDelay) + 1, getMixSendRouteOffset (toChannelIndex, isDelay) + 1);
-    }
-    mixOffsets.emplace_back (getMixSendPointOffset (fromChannelIndex), getMixSendPointOffset (toChannelIndex));
-    for (const auto& [fromOffset, toOffset] : mixOffsets)
-        setMixValue (toOffset, getMixValue (fromOffset));
+ExtendedChannelSettings ExtendedSettings::getChannelSettings (int channelIndex) const
+{
+    const auto& channel { channels [static_cast<size_t> (channelIndex)] };
+    ExtendedChannelSettings channelSettings { channel.eq, channel.filter, channel.grain, channel.timeLock, {} };
+    for (const auto offset : getMixChannelOffsets (channelIndex))
+        channelSettings.mixValues.emplace_back (getMixValue (offset));
+    return channelSettings;
+}
+
+void ExtendedSettings::setChannelSettings (int channelIndex, const ExtendedChannelSettings& channelSettings, bool keepGrainOn)
+{
+    auto& channel { channels [static_cast<size_t> (channelIndex)] };
+    const auto channelGrainOn { channel.grain.values [grainOn] };
+    channel.eq = channelSettings.eq;
+    channel.filter = channelSettings.filter;
+    channel.grain = channelSettings.grain;
+    if (keepGrainOn)
+        channel.grain.values [grainOn] = channelGrainOn;
+    channel.timeLock = channelSettings.timeLock;
+    // mix_channel_put: values that are already the same change nothing
+    const auto mixOffsets { getMixChannelOffsets (channelIndex) };
+    if (channelSettings.mixValues.size () == mixOffsets.size ())
+        for (size_t valueIndex { 0 }; valueIndex < mixOffsets.size (); ++valueIndex)
+            setMixValue (mixOffsets [valueIndex], channelSettings.mixValues [valueIndex]);
 }
 
 void ExtendedSettings::applyLimits ()

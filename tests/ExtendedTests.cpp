@@ -173,6 +173,14 @@ namespace
         require (settings.getMixValue (getMixCompOffset (4, compRatio)) == 3 && settings.getMixValue (getMixSendOffset (4, false)) == 30 &&
                  settings.getMixSignedValue (getMixSendRouteOffset (4, false)) == 0 && settings.getMixSignedValue (getMixSendRouteOffset (4, false) + 1) == 50 &&
                  settings.getMixValue (getMixCompOffset (0, compRatio)) == 3, "copyChannelSettings should copy the channel's mix effects");
+        // a held channel's settings, put back with Grain On, and the defaults, which clear the mix effects too
+        auto held { ExtendedSettings::fromText (getExtraLines ("prst001.yml")) };
+        const auto heldChannel { held.getChannelSettings (0) };
+        held.setChannelSettings (6, heldChannel, false);
+        require (held.channels [6].grain.values [grainOn] == 1 && held.getMixValue (getMixCompOffset (6, compRatio)) == 3, "setChannelSettings should put back Grain On and the mix part");
+        held.setChannelSettings (0, ExtendedSettings {}.getChannelSettings (0), false);
+        held.setChannelSettings (6, ExtendedSettings {}.getChannelSettings (6), false);
+        require (! held.hasChannelSettings (6) && held.channels [0].grain.values [grainOn] == 0 && ! held.hasMixEffects (), "the default channel settings should clear the channel and its mix part");
         auto noMix { ExtendedSettings::fromText ("ExtrasFormat : 3\nEQ1 : 1 0 150 0 0 1000 0 0 10021 0 0") };
         noMix.copyChannelSettings (0, 1);
         require (! noMix.hasMixEffects (), "copying a channel's default mix effects should not write any");
