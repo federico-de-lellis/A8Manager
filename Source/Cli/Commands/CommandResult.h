@@ -36,7 +36,8 @@ namespace Cli
     struct FileChange
     {
         juce::String file;
-        juce::String action; // created, modified, trashed, copied, renamed
+        juce::String action; // created, modified, replaced, trashed, deleted, copied, converted, renamed
+        juce::String from;   // for renamed, the old path
         std::vector<FieldChange> fields;
         juce::String textDiff;
     };
@@ -49,10 +50,14 @@ namespace Cli
         juce::StringArray warnings;
         std::vector<FileChange> changes;
         ErrorCode errorCode { ErrorCode::none };
+        // for a command that ran, but found problems (ie. validate found errors). the exit code says so, while the result
+        // is still reported as data
+        std::optional<ErrorCode> outcome;
         juce::String errorMessage;
         juce::var errorDetails;
 
         bool isOk () const { return errorCode == ErrorCode::none; }
+        int getExitCode () const { return Cli::getExitCode (isOk () && outcome.has_value () ? outcome.value () : errorCode); }
         juce::var toVar () const;
 
         static CommandResult success (juce::String commandName, juce::var resultData);

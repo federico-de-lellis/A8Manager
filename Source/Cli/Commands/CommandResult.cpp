@@ -62,6 +62,8 @@ namespace Cli
 
         if (isOk ())
         {
+            if (outcome.has_value ())
+                resultObject.set ("outcome", getErrorCodeString (outcome.value ()));
             resultObject.set ("data", data);
             juce::Array<juce::var> warningList;
             for (const auto& warning : warnings)
@@ -75,7 +77,10 @@ namespace Cli
                 for (const auto& fieldChange : fileChange.fields)
                     fieldList.add (VarObject ().set ("path", fieldChange.path).set ("old", fieldChange.oldValue).set ("new", fieldChange.newValue));
                 VarObject changeObject;
-                changeObject.set ("file", fileChange.file).set ("action", fileChange.action).set ("fields", fieldList);
+                changeObject.set ("file", fileChange.file).set ("action", fileChange.action);
+                if (fileChange.from.isNotEmpty ())
+                    changeObject.set ("from", fileChange.from);
+                changeObject.set ("fields", fieldList);
                 if (fileChange.textDiff.isNotEmpty ())
                     changeObject.set ("textDiff", fileChange.textDiff);
                 changeList.add (changeObject);

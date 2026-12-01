@@ -57,6 +57,15 @@ namespace Cli
         };
         CommandResult importSamples (const ImportArgs& args);
 
+        // renames a sample, and changes the presets in its folder that use it to the new name
+        struct RenameArgs
+        {
+            juce::File file;
+            juce::String newName; // the original extension is kept when none is given
+            WriteOptions writeOptions;
+        };
+        CommandResult rename (const RenameArgs& args);
+
         // samples in a folder that no preset in that folder uses. with trash, they are moved to the trash
         struct UnusedArgs
         {

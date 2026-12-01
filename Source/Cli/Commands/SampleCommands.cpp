@@ -83,32 +83,6 @@ namespace Cli
                 return description;
             }
 
-            // the zones in presets in folder that use sampleName, by preset file
-            std::vector<std::pair<juce::File, juce::StringArray>> findSampleReferences (juce::File folder, const juce::String& sampleName)
-            {
-                std::vector<std::pair<juce::File, juce::StringArray>> references;
-                for (const auto& presetFile : PresetFiles::findPresetFiles (folder))
-                {
-                    const auto loadedPreset { PresetFiles::load (presetFile) };
-                    juce::StringArray paths;
-                    PresetProperties presetProperties (loadedPreset.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
-                    presetProperties.forEachChannel ([&paths, &sampleName] (juce::ValueTree channelVT, int channelIndex)
-                    {
-                        ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
-                        channelProperties.forEachZone ([&paths, &sampleName, channelIndex] (juce::ValueTree zoneVT, int zoneIndex)
-                        {
-                            if (ZoneProperties (zoneVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no).getSample () == sampleName)
-                                paths.add ("channel." + juce::String (channelIndex + 1) + ".zone." + juce::String (zoneIndex + 1) + ".Sample");
-                            return true;
-                        });
-                        return true;
-                    });
-                    if (! paths.isEmpty ())
-                        references.emplace_back (presetFile, paths);
-                }
-                return references;
-            }
-
             CommandResult checkChannelAndZone (const juce::String& commandName, int channel, int zone)
             {
                 if (channel < 1 || channel > kNumChannels)
@@ -330,7 +304,7 @@ namespace Cli
                 // presets in the folder that used the original now use the converted file
                 if (trashOriginal && ! replacesSource)
                 {
-                    for (const auto& [presetFile, paths] : findSampleReferences (folder, file.getFileName ()))
+                    for (const auto& [presetFile, paths] : PresetFiles::findSampleReferences (folder, file.getFileName ()))
                     {
                         std::vector<PresetEdit> edits;
                         for (const auto& path : paths)
@@ -344,7 +318,7 @@ namespace Cli
                 }
                 else if (! trashOriginal)
                 {
-                    if (const auto references { findSampleReferences (file.getParentDirectory (), file.getFileName ()) }; ! references.empty ())
+                    if (const auto references { PresetFiles::findSampleReferences (file.getParentDirectory (), file.getFileName ()) }; ! references.empty ())
                         result.warnings.add (juce::String (static_cast<int> (references.size ())) + " preset(s) still use " + file.getFileName () + ". use --replace to switch them to the converted file");
                 }
             }
@@ -409,6 +383,58 @@ namespace Cli
                 importedList.add (VarObject ().set ("source", file.getFullPathName ()).set ("file", destinationFile.getFullPathName ()));
             }
             result.data = VarObject ().set ("folder", args.folder.getFullPathName ()).set ("imported", importedList);
+            return result;
+        }
+
+        CommandResult rename (const RenameArgs& args)
+        {
+            const juce::String commandName { "sample.rename" };
+            if (! args.file.existsAsFile ())
+                return notFound (commandName, "sample", args.file);
+            auto newName { args.newName.trim () };
+            if (newName.isEmpty () || newName.containsAnyOf ("/\\"))
+                return CommandResult::failure (commandName, ErrorCode::invalidValue, "the new name must be a file name, not a path", VarObject ().set ("name", newName));
+            if (! newName.containsChar ('.'))
+                newName += args.file.getFileExtension ();
+            if (newName.length () > kMaxSampleFileNameLength)
+                return CommandResult::failure (commandName, ErrorCode::invalidValue, "'" + newName + "' is longer than " + juce::String (kMaxSampleFileNameLength) + " characters",
+                                               VarObject ().set ("name", newName).set ("maxLength", kMaxSampleFileNameLength));
+            if (const auto invalidCharacters { newName.removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
+                return CommandResult::failure (commandName, ErrorCode::invalidValue, "'" + newName + "' contains characters the Assimil8or does not accept: '" + invalidCharacters + "'",
+                                               VarObject ().set ("name", newName).set ("invalidCharacters", invalidCharacters));
+            const auto newFile { args.file.getSiblingFile (newName) };
+            if (newFile.getFileName () == args.file.getFileName ())
+                return CommandResult::success (commandName, VarObject ().set ("file", args.file.getFullPathName ()).set ("changed", false));
+            // on a file system that ignores case, a change of case only finds the file itself
+            if (newFile.exists () && ! newFile.getFileName ().equalsIgnoreCase (args.file.getFileName ()))
+                return CommandResult::failure (commandName, ErrorCode::refused, newName + " already exists. files are never overwritten", VarObject ().set ("file", newFile.getFullPathName ()));
+
+            // check the presets can be changed before anything is renamed
+            const auto references { PresetFiles::findSampleReferences (args.file.getParentDirectory (), args.file.getFileName ()) };
+            for (const auto& [presetFile, paths] : references)
+            {
+                const auto loadedPreset { PresetFiles::load (presetFile) };
+                if (loadedPreset.hasParseErrors () && ! args.writeOptions.allowParseErrors)
+                    return PresetEdits::parseErrorFailure (commandName, loadedPreset);
+            }
+
+            if (! args.writeOptions.dryRun && ! args.file.moveFileTo (newFile))
+                return CommandResult::failure (commandName, ErrorCode::ioFailure, "could not rename " + args.file.getFullPathName ());
+            auto result { CommandResult::success (commandName, VarObject ().set ("file", newFile.getFullPathName ()).set ("changed", true)) };
+            auto renamedChange { makeFileChange (newFile, "renamed") };
+            renamedChange.from = args.file.getFullPathName ();
+            result.changes.push_back (renamedChange);
+            for (const auto& [presetFile, paths] : references)
+            {
+                std::vector<PresetEdit> edits;
+                for (const auto& path : paths)
+                    edits.push_back ({ path, newName, false });
+                const auto editResult { PresetEdits::applyEdits (commandName, presetFile, edits, args.writeOptions) };
+                if (! editResult.isOk ())
+                    return editResult;
+                for (const auto& fileChange : editResult.changes)
+                    result.changes.push_back (fileChange);
+            }
             return result;
         }
 

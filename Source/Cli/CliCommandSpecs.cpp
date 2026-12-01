@@ -6,6 +6,7 @@
 #include "Commands/PresetPath.h"
 #include "Commands/MidiCommands.h"
 #include "Commands/SampleCommands.h"
+#include "Commands/ValidateCommands.h"
 #include "Commands/ZoneCommands.h"
 
 // the commands the command line tool offers: their arguments, how they call the command layer, and how their results
@@ -121,12 +122,14 @@ namespace Cli
                 { "replaced", { "would replace", "replaced" } },
                 { "trashed", { "would move to the trash", "moved to the trash" } },
                 { "copied", { "would copy", "copied" } },
+                { "converted", { "would convert", "converted" } },
+                { "deleted", { "would delete", "deleted" } },
                 { "renamed", { "would rename", "renamed" } }
             };
             for (const auto& fileChange : result.changes)
             {
                 const auto actionName { actionNames.count (fileChange.action) > 0 ? actionNames.at (fileChange.action) : std::make_pair (fileChange.action, fileChange.action) };
-                writeLine (out, (result.dryRun ? actionName.first : actionName.second) + " " + fileChange.file);
+                writeLine (out, (result.dryRun ? actionName.first : actionName.second) + " " + (fileChange.from.isNotEmpty () ? fileChange.from + " -> " : juce::String ()) + fileChange.file);
                 for (const auto& fieldChange : fileChange.fields)
                     writeLine (out, "  " + fieldChange.path + ": " + formatPathValue (fieldChange.path, fieldChange.oldValue) + " -> " + formatPathValue (fieldChange.path, fieldChange.newValue));
                 if ((result.dryRun || globalOptions.verbose) && fileChange.textDiff.isNotEmpty ())
@@ -206,6 +209,30 @@ namespace Cli
                         for (const auto& property : labels->getProperties ())
                             writeLine (out, "    " + property.name.toString () + " = " + property.value.toString ());
             }
+        }
+
+        void printValidate (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            const auto folder { juce::File (result.data ["folder"].toString ()) };
+            const auto& summary { result.data ["summary"] };
+            if (! result.changes.empty ())
+            {
+                printChanges (result, globalOptions, out);
+                writeLine (out, "");
+            }
+            for (const auto& entry : *result.data ["results"].getArray ())
+            {
+                const auto type { entry ["type"].toString () };
+                // macOS metadata is summarised below, and information only shown with --verbose
+                if (static_cast<bool> (entry ["macosMetadata"]) || (type == "info" && ! globalOptions.verbose))
+                    continue;
+                const auto file { juce::File (entry ["file"].toString ()) };
+                const auto name { entry ["file"].toString ().isEmpty () ? juce::String () : file.getRelativePathFrom (folder) + ": " };
+                writeLine (out, type.toUpperCase ().paddedRight (' ', 8) + name + entry ["text"].toString ());
+            }
+            writeLine (out, juce::String (static_cast<int> (summary ["errors"])) + " errors, " + juce::String (static_cast<int> (summary ["warnings"])) + " warnings in " + folder.getFullPathName ());
+            if (const auto numMetadata { static_cast<int> (summary ["macosMetadata"]) }; numMetadata > 0)
+                writeLine (out, juce::String (numMetadata) + " macOS metadata files/folders. 'a8cli clean-macos " + folder.getFullPathName () + "' removes them");
         }
 
         ////////////////////////////////////////////////////////////////////
@@ -561,6 +588,47 @@ namespace Cli
                  }
                  copyArgs.dryRun = globalOptions.dryRun;
                  return MidiCommands::copy (copyArgs);
+             }, printChanges);
+
+        add ("sample", "rename", "<file> <new-name>", "rename a sample, and update the presets in its folder that use it", {}, { "--allow-parse-errors", "--allow-data-loss" }, 2, 2,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return SampleCommands::rename ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.positionals [1], getWriteOptions (parsedArgs, globalOptions) });
+             }, printChanges);
+
+        add ("validate", "", "<folder> [--fix names,formats] [--locate FOLDER]",
+             "check a card or folder as A8Manager's validator does. exits with 5 when there are errors. --fix renames and converts; --locate copies in missing samples",
+             { "--fix", "--locate" }, { "--allow-parse-errors", "--allow-data-loss" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 ValidateCommands::ValidateArgs validateArgs;
+                 validateArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 if (const auto fixes { parsedArgs.getOption ("--fix") }; fixes.has_value ())
+                 {
+                     for (const auto& fix : juce::StringArray::fromTokens (fixes.value (), ",", ""))
+                     {
+                         if (fix.trim () == "names")
+                             validateArgs.fixNames = true;
+                         else if (fix.trim () == "formats")
+                             validateArgs.fixFormats = true;
+                         else if (fix.trim () == "all")
+                             validateArgs.fixNames = validateArgs.fixFormats = true;
+                         else
+                             return usageError ("validate", "--fix takes names, formats, or all");
+                     }
+                 }
+                 if (const auto locateFolder { parsedArgs.getOption ("--locate") }; locateFolder.has_value ())
+                     validateArgs.locateFolder = getFileArgument (locateFolder.value ());
+                 validateArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return ValidateCommands::validate (validateArgs);
+             }, printValidate);
+
+        add ("clean-macos", "", "<folder> [--no-index]",
+             "delete the files macOS writes to a card (._ files, .DS_Store, .Spotlight-V100, .fseventsd, .Trashes). --no-index also stops Spotlight indexing it",
+             {}, { "--no-index" }, 1, 1,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 return ValidateCommands::cleanMacMetadata ({ getFileArgument (parsedArgs.positionals [0]), parsedArgs.hasFlag ("--no-index"), globalOptions.dryRun });
              }, printChanges);
 
         // the zone tools

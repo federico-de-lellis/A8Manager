@@ -5,6 +5,7 @@
 #include "ParameterSchema.h"
 #include "Assimil8or/Preset/ParameterPresetListProperties.h"
 #include "Assimil8or/Preset/PresetHelpers.h"
+#include "Assimil8or/Preset/PresetProperties.h"
 #include "oolib/ValueTree/ValueTreeHelpers.h"
 
 namespace Cli
@@ -63,6 +64,31 @@ namespace Cli
         {
             ZoneProperties zoneProperties (zoneVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
             return zoneProperties.getSample ().isNotEmpty ();
+        }
+
+        std::vector<std::pair<juce::File, juce::StringArray>> findSampleReferences (juce::File folder, const juce::String& sampleName)
+        {
+            std::vector<std::pair<juce::File, juce::StringArray>> references;
+            for (const auto& presetFile : findPresetFiles (folder))
+            {
+                const auto loadedPreset { load (presetFile) };
+                juce::StringArray paths;
+                PresetProperties presetProperties (loadedPreset.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+                presetProperties.forEachChannel ([&paths, &sampleName] (juce::ValueTree channelVT, int channelIndex)
+                {
+                    ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
+                    channelProperties.forEachZone ([&paths, &sampleName, channelIndex] (juce::ValueTree zoneVT, int zoneIndex)
+                    {
+                        if (ZoneProperties (zoneVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no).getSample () == sampleName)
+                            paths.add ("channel." + juce::String (channelIndex + 1) + ".zone." + juce::String (zoneIndex + 1) + ".Sample");
+                        return true;
+                    });
+                    return true;
+                });
+                if (! paths.isEmpty ())
+                    references.emplace_back (presetFile, paths);
+            }
+            return references;
         }
 
         bool isChannelWritten (juce::ValueTree channelVT)

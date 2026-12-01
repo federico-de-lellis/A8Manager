@@ -24,5 +24,7 @@ namespace Cli
         // a channel is written to the preset file when its first zone has a sample, or its settings are not the defaults
         bool isChannelWritten (juce::ValueTree channelVT);
         bool isZoneUsed (juce::ValueTree zoneVT);
+        // the zones (as paths, ie. channel.1.zone.2.Sample) of each preset in folder that use sampleName
+        std::vector<std::pair<juce::File, juce::StringArray>> findSampleReferences (juce::File folder, const juce::String& sampleName);
     }
 }

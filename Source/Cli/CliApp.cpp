@@ -199,6 +199,6 @@ namespace Cli
         }
         result.dryRun = globalOptions.dryRun;
         printResult (result, commandSpec, globalOptions, out, err);
-        return getExitCode (result.errorCode);
+        return result.getExitCode ();
     }
 }

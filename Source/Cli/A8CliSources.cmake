@@ -12,6 +12,10 @@ set(A8CLI_CORE_SOURCES
     ${A8CLI_ROOT_DIR}/Source/SystemServices.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetArchive.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Fixer/FixerEntryProperties.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Fixer/FixerHelpers.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Validator/ValidatorChecks.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/Validator/ValidatorResultProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/MidiSetup/MidiSetupFile.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/MidiSetup/MidiSetupProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetManagerProperties.cpp
@@ -39,6 +43,8 @@ set(A8CLI_CORE_SOURCES
 set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
+    ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.h
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.cpp
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.h
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.cpp
@@ -63,6 +69,8 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/PresetPath.h
     ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/SampleCommands.h
+    ${A8CLI_SOURCE_DIR}/Commands/ValidateCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ValidateCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/ZoneCommands.cpp
     ${A8CLI_SOURCE_DIR}/Commands/ZoneCommands.h)
 
