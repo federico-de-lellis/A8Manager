@@ -6,6 +6,8 @@
 #include "../Audio/AudioManager.h"
 #include "../Preset/PresetProperties.h"
 
+class ExtendedSettings;
+
 class EditManager
 {
 public:
@@ -64,6 +66,9 @@ private:
     void duplicateZoneInChannel (int channelIndex, int zoneIndex);
     void explodeZoneInChannel (int channelIndex, int zoneIndex, int explodeCount);
     void flipZonesInChannel (int channelIndex, int zoneIndex, int flipCount);
+    // the extended firmware's settings follow the zones and channels they belong to, as they do on the module. presets
+    // without them are left as they are
+    void updateExtendedSettings (std::function<void (ExtendedSettings& extendedSettings)> update);
 
     PresetProperties presetProperties;
     AppProperties appProperties;

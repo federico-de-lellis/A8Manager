@@ -1062,6 +1062,49 @@ namespace
         return Cli::ZoneCommands::run (zoneArgs);
     }
 
+    void testExtendedSettingsFollowZonesAndChannels ()
+    {
+        // as on the module, a zone's extended settings move with the zone, and a channel's with the channel
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("ExtendedFirmware") };
+        const auto presetFile { folder.getChildFile ("prst001.yml") };
+        const auto originalText { readFile (presetFile) };
+        auto restore = [&presetFile, &originalText] { require (presetFile.replaceWithText (originalText), "could not restore the preset"); };
+        using Operation = Cli::ZoneCommands::Operation;
+        using CopyWhat = Cli::BuildCommands::CopyWhat;
+
+        // zone 1 has its own filter, zone 2 its own EQ
+        require (runZone (presetFile, Operation::remove, 1, 1).isOk (), "zone delete failed");
+        auto lines { readExtraLines (presetFile) };
+        require (lines.contains ("EQ1Z1 : 1 0 150 0 0 1000 60 0 10021 0 0") && ! lines.joinIntoString ("\n").contains ("FILT1Z") && ! lines.joinIntoString ("\n").contains ("EQ1Z2"),
+                 "deleting zone 1 should remove its filter, and move zone 2's EQ to zone 1: " + lines.joinIntoString (" | "));
+        restore ();
+
+        require (runZone (presetFile, Operation::flip, 1, 1, 2).isOk (), "zone flip failed");
+        lines = readExtraLines (presetFile);
+        require (lines.contains ("EQ1Z1 : 1 0 150 0 0 1000 60 0 10021 0 0") && lines.contains ("FILT1Z2 : 6 2997 55 50"), "flipping should swap the zones' settings: " + lines.joinIntoString (" | "));
+        restore ();
+
+        require (runZone (presetFile, Operation::duplicate, 1, 2).isOk (), "zone duplicate failed");
+        lines = readExtraLines (presetFile);
+        require (lines.contains ("EQ1Z2 : 1 0 150 0 0 1000 60 0 10021 0 0") && lines.contains ("EQ1Z3 : 1 0 150 0 0 1000 60 0 10021 0 0") && lines.contains ("FILT1Z1 : 6 2997 55 50"),
+                 "duplicating zone 2 should give the copy its EQ: " + lines.joinIntoString (" | "));
+        restore ();
+
+        require (Cli::BuildCommands::copyChannel ({ presetFile, 1, { 3 }, CopyWhat::settings, writeOptions () }).isOk (), "channel copy failed");
+        lines = readExtraLines (presetFile);
+        require (lines.contains ("EQ3 : 1 80 150 30 0 1000 -45 12 10021 0 0") && lines.contains ("FILTR3 : -120") && lines.contains ("Grain3 : 0 800 400 20 0 0 25 50 100 0 0 -60") &&
+                 lines.contains ("TimeLock3 : 1 3 0 -4 0") && ! lines.joinIntoString ("\n").contains ("EQ3Z"),
+                 "copying channel 1's settings should copy its extended settings, but not Grain On or its zones': " + lines.joinIntoString (" | "));
+        require (Cli::BuildCommands::copyChannel ({ presetFile, 1, { 3 }, CopyWhat::zones, writeOptions () }).isOk (), "channel copy of zones failed");
+        lines = readExtraLines (presetFile);
+        require (lines.contains ("EQ3Z2 : 1 0 150 0 0 1000 60 0 10021 0 0") && lines.contains ("FILT3Z1 : 6 2997 55 50"), "copying channel 1's zones should copy their settings: " + lines.joinIntoString (" | "));
+        restore ();
+
+        require (runZone (presetFile, Operation::clear, 1, 0).isOk (), "zone clear failed");
+        require (! readExtraLines (presetFile).joinIntoString ("\n").contains ("1Z"), "clearing the zones should clear their settings: " + readExtraLines (presetFile).joinIntoString (" | "));
+    }
+
     void testZoneDeleteAndDuplicate ()
     {
         TestDataFixture fixture;
@@ -1616,6 +1659,7 @@ int main (int argc, char** argv)
             runTests ("extended firmware", { { "extended params", testExtendedParams },
                                              { "extended show", testExtendedShow },
                                              { "extended edits", testExtendedEdits },
+                                             { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--preset-files")
             runTests ("preset files", { { "create", testCreate },

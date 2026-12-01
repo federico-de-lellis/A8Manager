@@ -1,6 +1,7 @@
 #include "EditManager.h"
 #include "SampleManager/SampleManagerProperties.h"
 #include "../../SystemServices.h"
+#include "../Extended/ExtendedSettings.h"
 #include "../Preset/ParameterPresetsSingleton.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Properties/PersistentRootProperties.h"
@@ -437,9 +438,28 @@ void EditManager::balanceVoltages (int channelIndex, VoltageBalanceType balanceT
     }
 }
 
+void EditManager::updateExtendedSettings (std::function<void (ExtendedSettings& extendedSettings)> update)
+{
+    if (presetProperties.getExtraLines ().isEmpty ())
+        return;
+    auto extendedSettings { ExtendedSettings::fromPreset (presetProperties.getValueTree ()) };
+    // a layout newer than A8Manager knows is kept as it is
+    if (! extendedSettings.canEdit ())
+        return;
+    const auto textBefore { extendedSettings.toText () };
+    update (extendedSettings);
+    // the lines are only rewritten when a setting moved
+    if (extendedSettings.toText () != textBefore)
+        extendedSettings.writeToPreset (presetProperties.getValueTree ());
+}
+
 void EditManager::cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex)
 {
     channelPropertiesList [static_cast<size_t> (destinationChannelIndex)].copyFrom (channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].getValueTree ());
+    updateExtendedSettings ([sourceChannelIndex, destinationChannelIndex] (ExtendedSettings& extendedSettings)
+    {
+        extendedSettings.copyChannelSettings (sourceChannelIndex, destinationChannelIndex);
+    });
 }
 
 void EditManager::cloneChannelZones (int sourceChannelIndex, int destinationChannelIndex)
@@ -448,6 +468,11 @@ void EditManager::cloneChannelZones (int sourceChannelIndex, int destinationChan
     {
         zoneAndSamplePropertiesList [static_cast<size_t> (destinationChannelIndex)][static_cast<size_t> (zoneIndex)].zoneProperties.copyFrom (zonePropertiesVT, false);
         return true;
+    });
+    updateExtendedSettings ([sourceChannelIndex, destinationChannelIndex] (ExtendedSettings& extendedSettings)
+    {
+        for (auto zoneIndex { 0 }; zoneIndex < kNumZones; ++zoneIndex)
+            extendedSettings.copyZone (sourceChannelIndex, zoneIndex, destinationChannelIndex, zoneIndex);
     });
 }
 
@@ -472,6 +497,11 @@ void EditManager::clearAllZones (int channelIndex)
     const auto numZones { getNumUsedZones (channelIndex) };
     for (auto curZoneIndex { 0 }; curZoneIndex < numZones; ++curZoneIndex)
         zoneAndSamplePropertiesList [static_cast<size_t> (channelIndex)][static_cast<size_t> (curZoneIndex)].zoneProperties.copyFrom (defaultZoneProperties.getValueTree (), false);
+    updateExtendedSettings ([channelIndex, numZones] (ExtendedSettings& extendedSettings)
+    {
+        for (auto curZoneIndex { 0 }; curZoneIndex < numZones; ++curZoneIndex)
+            extendedSettings.clearZone (channelIndex, curZoneIndex);
+    });
 }
 
 std::vector<int> EditManager::getLinkedChannels (int channelIndex, int zoneIndex)
@@ -512,6 +542,7 @@ void EditManager::deleteZoneInChannel (int channelIndex, int zoneIndex)
 {
     auto& zones { zoneAndSamplePropertiesList [static_cast<size_t> (channelIndex)] };
     zones [static_cast<size_t> (zoneIndex)].zoneProperties.copyFrom (defaultZoneProperties.getValueTree (), false);
+    updateExtendedSettings ([channelIndex, zoneIndex] (ExtendedSettings& extendedSettings) { extendedSettings.clearZone (channelIndex, zoneIndex); });
     // if this zone was the last in the list, but not also the first, then set the minVoltage for the new last in list to -5
     if (zoneIndex == getNumUsedZones (channelIndex) && zoneIndex != 0)
         zones [static_cast<size_t> (zoneIndex - 1)].zoneProperties.setMinVoltage (-5.0, false);
@@ -527,6 +558,11 @@ void EditManager::duplicateZoneInChannel (int channelIndex, int zoneIndex)
     const auto newZoneVoltage { bottomBoundary + ((topBoundary - bottomBoundary) / 2) };
     for (auto curZoneIndex { 6 }; curZoneIndex >= zoneIndex; --curZoneIndex)
         zones [static_cast<size_t> (curZoneIndex + 1)].zoneProperties.copyFrom (zones [static_cast<size_t> (curZoneIndex)].zoneProperties.getValueTree (), false);
+    updateExtendedSettings ([channelIndex, zoneIndex] (ExtendedSettings& extendedSettings)
+    {
+        for (auto curZoneIndex { 6 }; curZoneIndex >= zoneIndex; --curZoneIndex)
+            extendedSettings.copyZone (channelIndex, curZoneIndex, channelIndex, curZoneIndex + 1);
+    });
     zones [static_cast<size_t> (zoneIndex)].zoneProperties.setMinVoltage (newZoneVoltage, false);
     if (getNumUsedZones (channelIndex) == 8)
         zones [7].zoneProperties.setMinVoltage (-5.0, false);
@@ -555,6 +591,11 @@ void EditManager::explodeZoneInChannel (int channelIndex, int zoneIndex, int exp
         destZoneProperties.copyFrom (sourceZoneProperties.getValueTree (), false);
         setSamplePoints (destZoneProperties, destinationZoneIndex - zoneIndex);
     }
+    updateExtendedSettings ([channelIndex, zoneIndex, explodeCount] (ExtendedSettings& extendedSettings)
+    {
+        for (auto destinationZoneIndex { zoneIndex + 1 }; destinationZoneIndex < zoneIndex + explodeCount; ++destinationZoneIndex)
+            extendedSettings.copyZone (channelIndex, zoneIndex, channelIndex, destinationZoneIndex);
+    });
 
     // distribute the minVoltages evenly across the 10V range
     const auto numUsedZones { getNumUsedZones (channelIndex) };
@@ -598,6 +639,11 @@ void EditManager::flipZonesInChannel (int channelIndex, int zoneIndex, int flipC
         firstZone.copyFrom (tempZoneProperties.getValueTree (), false);
         firstZone.setMinVoltage (firstZoneMinVoltage, false);
     }
+    updateExtendedSettings ([channelIndex, zoneIndex, flipCount] (ExtendedSettings& extendedSettings)
+    {
+        for (auto zoneCount { 0 }; zoneCount < flipCount / 2; ++zoneCount)
+            extendedSettings.swapZones (channelIndex, zoneIndex + zoneCount, zoneIndex + (flipCount - zoneCount - 1));
+    });
 }
 
 // TODO - does this function really need to look for multiple empty zones? assuming it gets called when a zone is deleted, there should only be one
@@ -617,6 +663,11 @@ void EditManager::removeEmptyZones (int channelIndex)
             {
                 zones [static_cast<size_t> (zoneIndex)].zoneProperties.copyFrom (nextZoneProperties.getValueTree (), false);
                 nextZoneProperties.copyFrom (defaultZoneProperties.getValueTree (), false);
+                updateExtendedSettings ([channelIndex, zoneIndex, nextZoneIndex] (ExtendedSettings& extendedSettings)
+                {
+                    extendedSettings.copyZone (channelIndex, nextZoneIndex, channelIndex, zoneIndex);
+                    extendedSettings.clearZone (channelIndex, nextZoneIndex);
+                });
                 moveHappened = true;
                 break;
             }
