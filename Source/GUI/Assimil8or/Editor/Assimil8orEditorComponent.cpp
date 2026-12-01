@@ -1,5 +1,6 @@
 #include "Assimil8orEditorComponent.h"
 #include "ParameterToolTipData.h"
+#include "Extended/ExtendedFirmwareMode.h"
 #include "../../Theme/A8ColourIds.h"
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
@@ -40,6 +41,7 @@ Assimil8orEditorComponent::Assimil8orEditorComponent ()
     {
         channelTabs.addLedTab ("CH " + juce::String::charToString ('1' + curChannelIndex), &channelEditors [static_cast<size_t> (curChannelIndex)]);
         channelEditors [static_cast<size_t> (curChannelIndex)].onWaveformExpandedChange = [this] (bool isExpanded) { setWaveformExpanded (isExpanded); };
+        channelEditors [static_cast<size_t> (curChannelIndex)].onExtendedViewChange = [this] (bool isExtendedView) { setExtendedView (isExtendedView); };
     }
     channelTabs.setTabBarDepth (kTabBarHeight);
     addAndMakeVisible (channelTabs);
@@ -180,6 +182,32 @@ void Assimil8orEditorComponent::setWaveformExpanded (bool isExpanded)
 {
     for (auto& channelEditor : channelEditors)
         channelEditor.setWaveformExpanded (isExpanded);
+}
+
+void Assimil8orEditorComponent::setExtendedView (bool isExtendedView)
+{
+    extendedView = isExtendedView;
+    // the expanded waveform would cover the extended settings
+    if (isExtendedView)
+        setWaveformExpanded (false);
+    for (auto& channelEditor : channelEditors)
+        channelEditor.setExtendedView (isExtendedView);
+}
+
+void Assimil8orEditorComponent::updateExtendedAvailable ()
+{
+    // decided on the preset as it was loaded, so that an edit back to no extended settings does not hide them
+    const auto firmwareMode { guiProperties.getFirmwareMode () };
+    const auto loadedExtraLines { unEditedPresetProperties.getExtraLines () };
+    const auto presetFolder { juce::File (appProperties.getMostRecentFolder ()) };
+    // the card is only looked at when something changed
+    const auto availabilityKey { firmwareMode + "|" + juce::String (loadedExtraLines.isNotEmpty () ? 1 : 0) + "|" + presetFolder.getFullPathName () };
+    if (availabilityKey == extendedAvailabilityKey)
+        return;
+    extendedAvailabilityKey = availabilityKey;
+    const auto isAvailable { ExtendedFirmwareMode::showsExtendedEditors (firmwareMode, loadedExtraLines, presetFolder) };
+    for (auto& channelEditor : channelEditors)
+        channelEditor.setExtendedAvailable (isAvailable);
 }
 
 void Assimil8orEditorComponent::setupPresetComponents ()
@@ -504,6 +532,8 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
     };
 
     guiControlProperties.wrap (runtimeRootProperties.getValueTree (), GuiControlProperties::WrapperType::client, GuiControlProperties::EnableCallbacks::no);
+    guiProperties.wrap (persistentRootProperties.getValueTree (), GuiProperties::WrapperType::client, GuiProperties::EnableCallbacks::yes);
+    guiProperties.onFirmwareModeChange = [this] (juce::String) { updateExtendedAvailable (); };
 
     PresetManagerProperties presetManagerProperties (runtimeRootProperties.getValueTree (), PresetManagerProperties::WrapperType::client, PresetManagerProperties::EnableCallbacks::no);
     unEditedPresetProperties.wrap (presetManagerProperties.getPreset ("unedited"), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::yes);
@@ -1121,6 +1151,7 @@ void Assimil8orEditorComponent::updateExtendedLabel ()
 void Assimil8orEditorComponent::timerCallback ()
 {
     updateExtendedLabel ();
+    updateExtendedAvailable ();
 
     // check if data has changed
     const auto hasUnsavedEdits { ! PresetHelpers::areEntirePresetsEqual (unEditedPresetProperties.getValueTree (), presetProperties.getValueTree ()) };

@@ -216,8 +216,14 @@ set(GUI_EDITOR_FILES
     Source/GUI/Assimil8or/Editor/ZoneEditor.h)
 
 set(GUI_EDITOR_EXTENDED_FILES
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedChannelPanel.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedChannelPanel.h
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedControl.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedControl.h
     Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.cpp
-    Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.h)
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedFirmwareMode.h
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.h)
 
 set(GUI_EDITOR_ENVELOPE_FILES
     Source/GUI/Assimil8or/Editor/Envelope/AREnvelopeComponent.cpp

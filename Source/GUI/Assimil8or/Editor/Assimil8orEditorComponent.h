@@ -5,6 +5,7 @@
 #include "CvInputComboBox.h"
 #include "../../../Assimil8or/Editor/EditManager.h"
 #include "../../GuiControlProperties.h"
+#include "../../GuiProperties.h"
 #include "../../Theme/UiComponents.h"
 #include "../../../AppProperties.h"
 #include "../../../Assimil8or/Audio/AudioPlayerProperties.h"
@@ -45,6 +46,7 @@ private:
     AppProperties appProperties;
     AudioPlayerProperties audioPlayerProperties;
     GuiControlProperties guiControlProperties;
+    GuiProperties guiProperties;
     PresetProperties presetProperties;
     PresetProperties unEditedPresetProperties;
     PresetProperties defaultPresetProperties;
@@ -106,6 +108,11 @@ private:
     std::array<XfadeGroupControls, 4> xfadeGroups;
     std::array<ChannelEditor, 8> channelEditors;
     void setWaveformExpanded (bool isExpanded);
+    // the extended firmware's settings: whether they can be shown (ExtendedFirmwareMode), and whether they are, for every channel
+    bool extendedView { false };
+    juce::String extendedAvailabilityKey;
+    void setExtendedView (bool isExtendedView);
+    void updateExtendedAvailable ();
     std::array<ChannelProperties, 8> channelProperties;
 
     void displayToolsMenu ();

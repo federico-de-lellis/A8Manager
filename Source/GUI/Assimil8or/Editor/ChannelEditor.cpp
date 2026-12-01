@@ -77,6 +77,7 @@ ChannelEditor::ChannelEditor ()
     {
         configAudioPlayer ();
         updateWaveformDisplay ();
+        extendedPanel.setZoneIndex (zoneIndex);
         if (onActiveZoneChanged != nullptr)
             onActiveZoneChanged (channelIndex, zoneIndex);
     };
@@ -151,6 +152,14 @@ ChannelEditor::ChannelEditor ()
     // over everything else, once it is shown
     expandedWaveformPanel.waveformDisplay.onExpandToggle = [this] () { requestWaveformExpanded (false); };
     expandedWaveformPanel.setCollapsedDisplay (&sampleWaveformDisplay);
+    // the extended settings cover the stock columns, under the expanded waveform and the stereo right wash
+    addChildComponent (extendedPanel);
+    stockViewButton.setTooltip ("The stock firmware's settings");
+    extendedViewButton.setTooltip ("The extended firmware's settings (Tallent Edition): EQ, filter, and more");
+    stockViewButton.onClick = [this] () { if (onExtendedViewChange != nullptr) onExtendedViewChange (false); else setExtendedView (false); };
+    extendedViewButton.onClick = [this] () { if (onExtendedViewChange != nullptr) onExtendedViewChange (true); else setExtendedView (true); };
+    addChildComponent (stockViewButton);
+    addChildComponent (extendedViewButton);
     addChildComponent (expandedWaveformPanel);
 
     updateAllZoneTabNames ();
@@ -2021,6 +2030,7 @@ void ChannelEditor::init (juce::ValueTree channelPropertiesVT, juce::ValueTree u
     channelProperties.wrap (channelPropertiesVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::yes);
     uneditedChannelProperties.wrap (uneditedChannelPropertiesVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
     channelIndex = channelProperties.getId () - 1;
+    extendedPanel.init (channelPropertiesVT.getParent (), uneditedChannelPropertiesVT.getParent (), editManager, channelIndex);
     setupChannelPropertiesCallbacks ();
     sampleWaveformDisplay.init (channelPropertiesVT, rootPropertiesVT);
     expandedWaveformPanel.waveformDisplay.init (channelPropertiesVT, rootPropertiesVT);
@@ -2236,6 +2246,8 @@ void ChannelEditor::checkStereoRightOverlay ()
 {
     const auto isStereoRightMode { channelProperties.getChannelMode () == ChannelProperties::ChannelMode::stereoRight };
     stereoRightTransparantOverly.setVisible (isStereoRightMode);
+    // the master channel of the pair holds the extended settings
+    extendedPanel.setEnabled (! isStereoRightMode);
 
     aliasingTextEditor.setEnabled (! isStereoRightMode);
     aliasingModComboBox.setEnabled (! isStereoRightMode);
@@ -2569,6 +2581,11 @@ void ChannelEditor::resized ()
 
     jassert (displayToolsMenu != nullptr);
     toolsButton.setBounds (15, getHeight () - 6 - ActionButton::kSmallHeight, toolsButton.getIdealWidth (), ActionButton::kSmallHeight);
+    {
+        const auto viewButtonY { toolsButton.getY () + (ActionButton::kSmallHeight - ChromeButton::kMiniHeight) / 2 };
+        stockViewButton.setBounds (toolsButton.getRight () + 12, viewButtonY, stockViewButton.getIdealWidth (), ChromeButton::kMiniHeight);
+        extendedViewButton.setBounds (stockViewButton.getRight () + 2, viewButtonY, std::max (extendedViewButton.getIdealWidth (), stockViewButton.getWidth ()), ChromeButton::kMiniHeight);
+    }
 
     // layout the Zones section. ie. the tabs and the channel level controls
     auto zoneColumn { getLocalBounds ().removeFromRight (243) };
@@ -2609,6 +2626,7 @@ void ChannelEditor::resized ()
     // zone tabs, lines up on the left with the parameter columns, and keeps the small waveform's gap to
     // the zones and its bottom edge.
     expandedWaveformPanel.setBounds (getLocalBounds ().withRight (zoneTabs.getX ()));
+    extendedPanel.setBounds (getLocalBounds ().withRight (zoneTabs.getX ()).withBottom (toolsButton.getY () - 3));
     expandedWaveformPanel.setExpandedWaveformBounds (juce::Rectangle<int>::leftTopRightBottom (15, zoneTabs.getY (),
                                                                                                sampleWaveformDisplay.getRight (),
                                                                                                sampleWaveformDisplay.getBottom ()));
@@ -2617,8 +2635,13 @@ void ChannelEditor::resized ()
 
 void ChannelEditor::updateStereoRightOverlayHoles ()
 {
-    // MODE and PAN stay editable (and so uncovered) on a stereo right channel
+    // MODE and PAN stay editable (and so uncovered) on a stereo right channel, but not under the extended settings
     juce::RectangleList<int> holes;
+    if (extendedPanel.isVisible ())
+    {
+        stereoRightTransparantOverly.setHoles (holes);
+        return;
+    }
     holes.add (channelModeLabel.getBounds ().getUnion (channelModeComboBox.getBounds ()));
     holes.add (panLabel.getBounds ().getUnion (panTextEditor.getBounds ()));
     // but not where the expanded waveform covers them, as the hole would show through it
@@ -2651,6 +2674,33 @@ void ChannelEditor::setWaveformExpanded (bool isExpanded)
     // the channel on screen opens and closes it in steps; the others, out of sight, just take the end state.
     // The panel keeps the focus on its waveform while open, so a field under it cannot go on taking typing.
     expandedWaveformPanel.setExpanded (isExpanded, isShowing ());
+    updateStereoRightOverlayHoles ();
+}
+
+void ChannelEditor::setExtendedAvailable (bool isAvailable)
+{
+    extendedAvailable = isAvailable;
+    updateExtendedView ();
+}
+
+void ChannelEditor::setExtendedView (bool isExtendedView)
+{
+    extendedView = isExtendedView;
+    updateExtendedView ();
+}
+
+void ChannelEditor::updateExtendedView ()
+{
+    const auto showsExtended { extendedAvailable && extendedView };
+    stockViewButton.setVisible (extendedAvailable);
+    extendedViewButton.setVisible (extendedAvailable);
+    stockViewButton.setToggleState (! showsExtended, juce::NotificationType::dontSendNotification);
+    extendedViewButton.setToggleState (showsExtended, juce::NotificationType::dontSendNotification);
+    // a field under the panel can not keep the focus, as it can not be seen
+    if (showsExtended && ! extendedPanel.isVisible ())
+        if (auto* focusedComponent { juce::Component::getCurrentlyFocusedComponent () }; focusedComponent != nullptr && isParentOf (focusedComponent) && ! extendedPanel.isParentOf (focusedComponent))
+            focusedComponent->giveAwayKeyboardFocus ();
+    extendedPanel.setVisible (showsExtended);
     updateStereoRightOverlayHoles ();
 }
 
