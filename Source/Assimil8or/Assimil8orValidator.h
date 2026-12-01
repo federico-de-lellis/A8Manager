@@ -47,12 +47,9 @@ private:
     void addResult (juce::String statusType, juce::String statusText);
     void addResult (juce::ValueTree validatorResultsVT);
     void doIfProgressTimeElapsed (std::function<void ()> functionToDo);
-    void processFolder (juce::ValueTree folder);
     void reportValidationComplete (int generationOfThisRun);
     bool shouldCancelOperation ();
     void startValidation ();
-    std::tuple<uint64_t, std::optional<std::map<juce::String, uint64_t>>> validateFile (juce::File file, juce::ValueTree validatorResultsVT);
-    void validateFolder (juce::File folder, juce::ValueTree validatorResultsVT);
     void validateRootFolder ();
 
     void run () override;

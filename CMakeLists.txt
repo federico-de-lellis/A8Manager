@@ -128,6 +128,8 @@ set(ASSIMIL8OR_PRESET_DATA_FILES
     Source/Assimil8or/Preset/Data/MinPreset.xml)
 
 set(ASSIMIL8OR_VALIDATOR_FILES
+    Source/Assimil8or/Validator/ValidatorChecks.cpp
+    Source/Assimil8or/Validator/ValidatorChecks.h
     Source/Assimil8or/Validator/ValidatorProperties.cpp
     Source/Assimil8or/Validator/ValidatorProperties.h
     Source/Assimil8or/Validator/ValidatorResultListProperties.cpp
