@@ -154,6 +154,31 @@ namespace
         std::cout << "PASS: edits are written in the firmware's order, with its limits\n";
     }
 
+    void testMoves ()
+    {
+        auto settings { ExtendedSettings::fromText (getExtraLines ("prst001.yml")) };
+        const auto original { settings };
+
+        // a channel's settings, but not its zones', and Grain On stays with the destination
+        settings.copyChannelSettings (0, 4);
+        const auto& copied { settings.channels [4] };
+        require (copied.eq.hasSameSettings (original.channels [0].eq) && copied.filter.hasSameSettings (original.channels [0].filter) && copied.timeLock.on &&
+                 copied.grain.values [ExtendedFirmware::grainSize] == 800 && copied.grain.values [ExtendedFirmware::grainOn] == 0 && ! copied.zones [1].eq.own,
+                 "copyChannelSettings should copy the channel's settings, but not Grain On or the zones");
+
+        settings.copyZone (0, 1, 4, 5);
+        require (settings.channels [4].zones [5].eq.own && settings.channels [4].zones [5].eq.gain [1] == 60, "copyZone should copy the zone's own EQ");
+        settings.swapZones (0, 0, 1);
+        require (settings.channels [0].zones [0].eq.own && settings.channels [0].zones [1].filter.own && ! settings.channels [0].zones [1].eq.own, "swapZones should swap the zones' settings");
+        settings.clearZone (1, 0);
+        require (settings.channels [1].zones [0].beats == 0 && ! settings.hasZoneSettings (1, 0), "clearZone should leave the zone with no settings of its own");
+        const auto lines { juce::StringArray::fromLines (settings.toText ()) };
+        require (lines.contains ("EQ5 : 1 80 150 30 0 1000 -45 12 10021 0 0") && lines.contains ("EQ5Z6 : 1 0 150 0 0 1000 60 0 10021 0 0") && lines.contains ("EQ1Z1 : 1 0 150 0 0 1000 60 0 10021 0 0") &&
+                 lines.contains ("FILT1Z2 : 6 2997 55 50") && lines.contains ("Grain5 : 0 800 400 20 0 0 25 50 100 0 0 -60") && ! lines.contains ("TimeLock2Z1 : 8"),
+                 "the moved settings are not written as expected:\n" + settings.toText ());
+        std::cout << "PASS: zone and channel settings are copied, swapped, and cleared\n";
+    }
+
     void testExtensionDetection ()
     {
         const auto card { juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("A8ExtendedTests", "") };
@@ -174,7 +199,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --detect");
+        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --detect");
         const juce::String selection { argv[1] };
         if (selection == "--frequencies")
             testFrequencies ();
@@ -184,6 +209,8 @@ int main (int argc, char** argv)
             testOlderAndNewerFormats ();
         else if (selection == "--edits")
             testEditsAndLimits ();
+        else if (selection == "--moves")
+            testMoves ();
         else if (selection == "--detect")
             testExtensionDetection ();
         else

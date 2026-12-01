@@ -74,8 +74,9 @@ add_test(NAME ExtendedFrequencies COMMAND A8ManagerExtendedTests --frequencies)
 add_test(NAME ExtendedRead COMMAND A8ManagerExtendedTests --read)
 add_test(NAME ExtendedFormats COMMAND A8ManagerExtendedTests --formats)
 add_test(NAME ExtendedEdits COMMAND A8ManagerExtendedTests --edits)
+add_test(NAME ExtendedMoves COMMAND A8ManagerExtendedTests --moves)
 add_test(NAME ExtendedDetect COMMAND A8ManagerExtendedTests --detect)
-set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedDetect PROPERTIES TIMEOUT 60)
+set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedDetect PROPERTIES TIMEOUT 60)
 
 # a8cli tests, when the command line tool is being built too
 if(A8MANAGER_BUILD_CLI)

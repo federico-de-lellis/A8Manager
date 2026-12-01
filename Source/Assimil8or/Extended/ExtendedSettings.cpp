@@ -615,6 +615,34 @@ juce::String ExtendedSettings::getSummary () const
     return parts.joinIntoString ("; ");
 }
 
+void ExtendedSettings::copyZone (int fromChannelIndex, int fromZoneIndex, int toChannelIndex, int toZoneIndex)
+{
+    channels [static_cast<size_t> (toChannelIndex)].zones [static_cast<size_t> (toZoneIndex)] = channels [static_cast<size_t> (fromChannelIndex)].zones [static_cast<size_t> (fromZoneIndex)];
+}
+
+void ExtendedSettings::swapZones (int channelIndex, int firstZoneIndex, int secondZoneIndex)
+{
+    auto& zones { channels [static_cast<size_t> (channelIndex)].zones };
+    std::swap (zones [static_cast<size_t> (firstZoneIndex)], zones [static_cast<size_t> (secondZoneIndex)]);
+}
+
+void ExtendedSettings::clearZone (int channelIndex, int zoneIndex)
+{
+    channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] = {};
+}
+
+void ExtendedSettings::copyChannelSettings (int fromChannelIndex, int toChannelIndex)
+{
+    const auto& from { channels [static_cast<size_t> (fromChannelIndex)] };
+    auto& to { channels [static_cast<size_t> (toChannelIndex)] };
+    const auto destinationGrainOn { to.grain.values [grainOn] };
+    to.eq = from.eq;
+    to.filter = from.filter;
+    to.grain = from.grain;
+    to.grain.values [grainOn] = destinationGrainOn;
+    to.timeLock = from.timeLock;
+}
+
 void ExtendedSettings::applyLimits ()
 {
     for (auto& channel : channels)

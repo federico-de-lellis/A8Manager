@@ -102,6 +102,13 @@ public:
     // applies the limits the firmware applies when it reads a preset
     void applyLimits ();
 
+    // on the module, a zone's settings move with the zone, and a channel's with the channel (the firmware's ext/records.c)
+    void copyZone (int fromChannelIndex, int fromZoneIndex, int toChannelIndex, int toZoneIndex);
+    void swapZones (int channelIndex, int firstZoneIndex, int secondZoneIndex);
+    void clearZone (int channelIndex, int zoneIndex);
+    // the channel's EQ, filter, grain, and Time Lock settings, but not its zones'. Grain On stays as it is, as one channel plays grains
+    void copyChannelSettings (int fromChannelIndex, int toChannelIndex);
+
     std::array<ExtendedChannel, ExtendedFirmware::kChannels> channels;
     std::array<uint8_t, ExtendedFirmware::kMixEffectsBytes> mixEffects {};
     juce::StringArray otherLines;
