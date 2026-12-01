@@ -23,6 +23,8 @@ namespace Cli
             // preset's children, and zones the channel's, in order (as PresetProperties::copyTreeProperties expects)
             Location locate (juce::ValueTree sectionVT, ParameterScope scope)
             {
+                if (scope == ParameterScope::preset)
+                    return { sectionVT, 0, 0 };
                 if (scope == ParameterScope::zone)
                 {
                     const auto channelVT { sectionVT.getParent () };
@@ -89,7 +91,8 @@ namespace Cli
                 parameterInfo.scope = scope;
                 parameterInfo.type = type;
                 parameterInfo.labels = labels;
-                parameterInfo.allowsRelativeCvInputs = true;
+                // the mix effects' own routes have no channel, so they can not use the channel's CV A to C
+                parameterInfo.allowsRelativeCvInputs = scope != ParameterScope::preset;
                 parameterInfo.isExtended = true;
                 parameterInfo.minimum = minimum;
                 parameterInfo.maximum = maximum;
@@ -268,6 +271,115 @@ namespace Cli
             add ("TimeLockClockPulses", channelScope, integer, 0, ExtendedFirmware::kTimeLockPulsesMax, {}, "with TimeLockTempo CV Clock, the clock's pulses a beat, 1 to 96, or 0 for 4",
                  [] (const ExtendedSettings& settings, int channel, int) { return juce::var (getChannel (settings, channel).timeLock.pulses); },
                  [] (ExtendedSettings& settings, int channel, int, const juce::var& value) { getChannel (settings, channel).timeLock.pulses = static_cast<int> (value); });
+            // the mix effects: a compressor on every channel and on the mix, reverb and delay sends, the reverb, and the delay
+            using OffsetFunction = std::function<int (int channelIndex)>;
+            auto addMixValue = [&add] (juce::String name, ParameterScope scope, ParameterType type, ExtendedFirmware::MixRange range, double scale, juce::StringArray labels,
+                                       juce::String description, OffsetFunction getOffset)
+            {
+                const auto isReal { type == ParameterType::real };
+                add (name, scope, type, labels.isEmpty () ? (isReal ? juce::var (range.low / scale) : juce::var (range.low)) : juce::var (),
+                     labels.isEmpty () ? (isReal ? juce::var (range.high / scale) : juce::var (range.high)) : juce::var (), labels, description,
+                     [getOffset, isReal, scale] (const ExtendedSettings& settings, int channel, int)
+                     {
+                         const auto value { settings.getMixValue (getOffset (channel)) };
+                         return isReal ? juce::var (value / scale) : juce::var (value);
+                     },
+                     [getOffset, range, scale] (ExtendedSettings& settings, int channel, int, const juce::var& value)
+                     {
+                         settings.setMixValue (getOffset (channel), std::clamp (juce::roundToInt (static_cast<double> (value) * scale), range.low, range.high));
+                     });
+            };
+            auto addMixRoute = [&add] (juce::String name, ParameterScope scope, juce::String description, OffsetFunction getOffset)
+            {
+                add (name, scope, ParameterType::cvInputAndAmount, -1.0, 1.0, {}, description,
+                     [getOffset] (const ExtendedSettings& settings, int channel, int)
+                     {
+                         return getRoute ({ settings.getMixSignedValue (getOffset (channel)), settings.getMixSignedValue (getOffset (channel) + 1) });
+                     },
+                     [getOffset] (ExtendedSettings& settings, int channel, int, const juce::var& value)
+                     {
+                         const auto route { makeRoute (value) };
+                         settings.setMixValue (getOffset (channel), route.source);
+                         settings.setMixValue (getOffset (channel) + 1, route.amount);
+                     });
+            };
+            juce::StringArray sidechainLabels { "Self" };
+            juce::StringArray tempoLabels { "MIDI Clock" };
+            for (auto channel { 1 }; channel <= ExtendedFirmware::kChannels; ++channel)
+            {
+                sidechainLabels.add ("Channel " + juce::String (channel));
+                tempoLabels.add ("Channel " + juce::String (channel));
+            }
+            sidechainLabels.add ("Sample Input");
+            for (auto bpm { 40 }; bpm <= 240; ++bpm)
+                tempoLabels.add (juce::String (bpm) + " BPM");
+
+            struct CompParameter
+            {
+                juce::String name;
+                ParameterType type;
+                juce::StringArray labels;
+                juce::String description;
+            };
+            const std::vector<CompParameter> compParameters {
+                { "Ratio", ParameterType::enumeration, { "Off", "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "20:1", "Limit" }, "the compressor's ratio" },
+                { "Threshold", integer, {}, "the compressor's threshold, in dB below full scale, 0 to 40" },
+                { "Attack", ParameterType::enumeration, { "0.05 ms", "0.1 ms", "0.2 ms", "0.5 ms", "1 ms", "2 ms", "5 ms", "10 ms", "20 ms", "50 ms", "100 ms" }, "the compressor's attack" },
+                { "Release", ParameterType::enumeration, { "20 ms", "50 ms", "100 ms", "200 ms", "500 ms", "1000 ms", "2000 ms" }, "the compressor's release" },
+                { "Drive", integer, {}, "a soft clipping gain before the compressor, in %" },
+                { "Gain", integer, {}, "the compressor's makeup gain, in dB, 0 to 24" },
+                { "Mix", integer, {}, "the compressed part of the output, in %, for parallel compression" },
+                { "Sidechain", ParameterType::enumeration, sidechainLabels, "what the compressor listens to: its own signal, a channel, or the Sample input" } };
+            for (auto field { 0 }; field < ExtendedFirmware::kMixCompFields; ++field)
+            {
+                const auto& compParameter { compParameters [static_cast<size_t> (field)] };
+                const auto& range { ExtendedFirmware::getMixCompRange (field) };
+                addMixValue ("Comp" + compParameter.name, channelScope, compParameter.type, range, 1.0, compParameter.labels, compParameter.description.replace ("the compressor", "the channel's compressor"),
+                             [field] (int channel) { return ExtendedFirmware::getMixCompOffset (channel, field); });
+                addMixValue ("MixComp" + compParameter.name, ParameterScope::preset, compParameter.type, range, 1.0, compParameter.labels, compParameter.description.replace ("the compressor", "the mix outputs' compressor"),
+                             [field] (int) { return ExtendedFirmware::getMixCompOffset (ExtendedFirmware::kChannels, field); });
+            }
+            addMixValue ("ReverbSend", channelScope, integer, { 0, 100 }, 1.0, {}, "the channel's send to the reverb, in %", [] (int channel) { return ExtendedFirmware::getMixSendOffset (channel, false); });
+            addMixValue ("DelaySend", channelScope, integer, { 0, 100 }, 1.0, {}, "the channel's send to the delay, in %", [] (int channel) { return ExtendedFirmware::getMixSendOffset (channel, true); });
+            addMixValue ("SendPoint", channelScope, ParameterType::enumeration, { 0, 1 }, 1.0, { "Post", "Pre" }, "whether the sends are taken after (Post) or before (Pre) the channel's level and mute",
+                         [] (int channel) { return ExtendedFirmware::getMixSendPointOffset (channel); });
+            addMixRoute ("ReverbSendCv", channelScope, "the CV input that moves the channel's reverb send, and how much", [] (int channel) { return ExtendedFirmware::getMixSendRouteOffset (channel, false); });
+            addMixRoute ("DelaySendCv", channelScope, "the CV input that moves the channel's delay send, and how much", [] (int channel) { return ExtendedFirmware::getMixSendRouteOffset (channel, true); });
+
+            struct BusParameter
+            {
+                juce::String name;
+                ParameterType type;
+                double scale;
+                juce::StringArray labels;
+                juce::String description;
+            };
+            const std::vector<BusParameter> busParameters {
+                { "MixReverbAlgo", ParameterType::enumeration, 1.0, { "1 Chorus", "2 Reverb", "3 Rev Mod", "4 Cho Rev", "5 Rev+Cho", "6 Ser/Par", "7 NonLin", "8 NL Mod", "9 NL Chorus", "11 LD NL Mod" },
+                  "the reverb's algorithm, modeled on the Roland DEP-5's" },
+                { "MixReverbDecay", real, 10.0, {}, "the reverb's decay in seconds, 0.2 to 10, in steps of 0.1 (for the gated algorithms, the gate's length)" },
+                { "MixReverbDamp", integer, 1.0, {}, "the reverb's damping, in %" },
+                { "MixReverbLevel", integer, 1.0, {}, "the reverb's level, in %" },
+                { "MixChorusRate", integer, 1.0, {}, "the chorus's rate, in %" },
+                { "MixChorusDepth", integer, 1.0, {}, "the chorus's depth, in %" },
+                { "MixDelayTime", ParameterType::enumeration, 1.0, { "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/1" }, "the delay's time, in beats of its tempo" },
+                { "MixDelayFeedback", integer, 1.0, {}, "the delay's feedback, in %, 0 to 120" },
+                { "MixDelayLowCut", ParameterType::enumeration, 1.0, { "Off", "20 Hz", "50 Hz", "100 Hz", "200 Hz", "400 Hz", "800 Hz" }, "the low cut on every repeat of the delay" },
+                { "MixDelayHighCut", ParameterType::enumeration, 1.0, { "1 kHz", "2 kHz", "3 kHz", "5 kHz", "8 kHz", "12 kHz", "Off" }, "the high cut on every repeat of the delay" },
+                { "MixDelayLevel", integer, 1.0, {}, "the delay's level, in %" },
+                { "MixDelayTempo", ParameterType::enumeration, 1.0, tempoLabels, "the delay's tempo: MIDI clock, a channel's Time Lock tempo, or 40 to 240 BPM" } };
+            for (auto field { 0 }; field < ExtendedFirmware::kMixBusFields; ++field)
+            {
+                const auto& busParameter { busParameters [static_cast<size_t> (field)] };
+                addMixValue (busParameter.name, ParameterScope::preset, busParameter.type, ExtendedFirmware::getMixBusRange (field), busParameter.scale, busParameter.labels, busParameter.description,
+                             [field] (int) { return ExtendedFirmware::getMixBusOffset (field); });
+            }
+            const juce::StringArray busRouteNames { "MixReverbDecayCv", "MixReverbDampCv", "MixReverbLevelCv", "MixDelayTimeCv", "MixDelayFeedbackCv", "MixDelayLowCutCv",
+                                                    "MixDelayHighCutCv", "MixDelayLevelCv", "MixChorusRateCv", "MixChorusDepthCv" };
+            for (auto route { 0 }; route < ExtendedFirmware::kMixBusRoutes; ++route)
+                addMixRoute (busRouteNames [route], ParameterScope::preset, "the CV input that moves the " + busRouteNames [route].dropLastCharacters (2).substring (3) + " setting, and how much (at 1.00, 5 V moves it across its range)",
+                             [route] (int) { return ExtendedFirmware::getMixBusRouteOffset (route); });
+
             add ("TimeLockBeats", ParameterScope::zone, integer, 0, ExtendedFirmware::kTimeLockBeatsMax, {}, "the zone's loop length in beats for Time Lock, 1 to 128, or 0 for Auto",
                  [] (const ExtendedSettings& settings, int channel, int zone) { return juce::var (getChannel (settings, channel).zones [static_cast<size_t> (zone)].beats); },
                  [] (ExtendedSettings& settings, int channel, int zone, const juce::var& value) { getChannel (settings, channel).zones [static_cast<size_t> (zone)].beats = static_cast<int> (value); });

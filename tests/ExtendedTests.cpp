@@ -86,7 +86,11 @@ namespace
         require (full.hasChannelSettings (0) && full.hasChannelSettings (1) && ! full.hasChannelSettings (2) && full.hasZoneSettings (0, 1) && ! full.hasZoneSettings (0, 2), "the channels with settings are wrong");
         // the firmware's own file is written again exactly
         require (full.toText () == fullText, "prst001's lines are not written back as the firmware wrote them:\n" + full.toText ());
-        require (full.getUncoveredText ().startsWith ("MixFX1 : 1 3 20") && ! full.getUncoveredText ().contains ("EQ1"), "only the mix effects and other lines are not covered by the settings");
+        require (full.getUncoveredText ().isEmpty (), "every line of prst001 is covered by the settings: " + full.getUncoveredText ());
+        auto newerMix { full };
+        newerMix.mixEffects [0] = 2;
+        require (newerMix.getUncoveredText ().startsWith ("MixFX1 : 2 3 20") && newerMix.getMixValue (ExtendedFirmware::getMixCompOffset (0, ExtendedFirmware::compRatio)) == 0,
+                 "mix effects in a newer format should be kept as text, and read as the defaults");
 
         const auto oddText { getExtraLines ("prst004.yml") };
         const auto odd { ExtendedSettings::fromText (oddText) };

@@ -101,8 +101,9 @@ namespace
         require (countScope ("channel", "stock") == 40, "expected 40 channel parameters, got " + juce::String (countScope ("channel", "stock")));
         require (countScope ("zone", "stock") == 9, "expected 9 zone parameters, got " + juce::String (countScope ("zone", "stock")));
         // and the extended firmware's settings: EQ, filter, grain, and Time Lock
-        require (countScope ("preset", "extended") == 0 && countScope ("channel", "extended") == 52 && countScope ("zone", "extended") == 30,
-                 "expected 52 extended channel and 30 extended zone parameters, got " + juce::String (countScope ("channel", "extended")) + " and " + juce::String (countScope ("zone", "extended")));
+        require (countScope ("preset", "extended") == 30 && countScope ("channel", "extended") == 65 && countScope ("zone", "extended") == 30,
+                 "expected 30 extended preset, 65 channel, and 30 zone parameters, got " + juce::String (countScope ("preset", "extended")) + ", " +
+                 juce::String (countScope ("channel", "extended")) + " and " + juce::String (countScope ("zone", "extended")));
     }
 
     void testParamsListRangesComeFromParameterPresets ()
@@ -604,11 +605,13 @@ namespace
         require (renamed.isOk (), "a preset with extra lines should be edited without --allow-parse-errors: " + renamed.errorMessage);
         require (readFile (presetFile) == originalText.replace ("Name : Ext Full", "Name : Renamed").trimEnd (), "the edit should change the name and keep every extra line");
 
-        const auto compared { Cli::PresetCommands::diff ({ presetFile, fixture.data.getChildFile ("ExtendedFirmware/prst002.yml") }) };
-        auto extraLinesDiffer { false };
+        // settings are compared as parameters, lines A8Manager does not know as text
+        const auto compared { Cli::PresetCommands::diff ({ presetFile, fixture.data.getChildFile ("ExtendedFirmware/prst004.yml") }) };
+        juce::StringArray differentPaths;
         for (const auto& difference : *compared.data ["differences"].getArray ())
-            extraLinesDiffer = extraLinesDiffer || difference ["path"].toString () == Cli::PresetEdits::kExtraLinesPath;
-        require (compared.isOk () && extraLinesDiffer, "preset diff should compare the extra lines");
+            differentPaths.add (difference ["path"].toString ());
+        require (compared.isOk () && differentPaths.contains (Cli::PresetEdits::kExtraLinesPath) && differentPaths.contains ("channel.1.CompRatio") && differentPaths.contains ("channel.1.EqHpf"),
+                 "preset diff should compare the extended settings, and the other extra lines: " + differentPaths.joinIntoString (", "));
     }
 
     ////////////////////////////////////////////////////////////////////
@@ -658,7 +661,9 @@ namespace
                  ! firstChannel ["parameters"].hasProperty ("EqLowFreq"), "channel 1's extended settings are not shown as they are in the file: " + juce::JSON::toString (firstChannel ["parameters"]));
         require (static_cast<bool> (firstChannel ["zones"][1]["parameters"]["EqOwn"]) && juce::exactlyEqual (static_cast<double> (firstChannel ["zones"][1]["parameters"]["EqMidGain"]), 6.0),
                  "zone 2's own EQ is not shown");
-        require (shown.data ["otherExtraLines"].size () == 10 && shown.data ["otherExtraLines"][0].toString ().startsWith ("MixFX1 :"), "only the mix effects lines should be other extra lines");
+        require (shown.data ["otherExtraLines"].size () == 0 && static_cast<int> (firstChannel ["parameters"]["CompRatio"]) == 3 && static_cast<int> (firstChannel ["parameters"]["ReverbSend"]) == 30 &&
+                 firstChannel ["parameters"]["ReverbSendCv"]["input"] == "1A" && ! shown.data ["parameters"].hasProperty ("MixReverbDecay"),
+                 "the mix effects should be shown as parameters: " + juce::JSON::toString (firstChannel ["parameters"]));
 
         // with --all, a stock preset does not list extended settings at their defaults
         showArgs.presetFile = getTestDataFolder ().getChildFile ("TestPreset/prst002.yml");
@@ -724,6 +729,37 @@ namespace
                  "stock edits of a preset with a newer layout should keep its lines");
     }
 
+    void testExtendedMixEffects ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("ExtendedFirmware/prst002.yml") };
+        const auto originalText { readFile (presetFile) };
+
+        // the first mix setting writes the firmware's defaults with it
+        const auto decay { Cli::PresetCommands::set ({ presetFile, { { "MixReverbDecay", "5" }, { "channel.2.CompSidechain", "Sample Input" } }, writeOptions () }) };
+        require (decay.isOk () && decay.changes [0].fields.size () == 2, "setting the mix effects failed: " + decay.errorMessage);
+        const auto lines { readExtraLines (presetFile) };
+        require (lines.contains ("MixFX6 : 0 0 0 0 0 0 0 0 0 1 50 20 80 40 50 5") && lines.contains ("MixFX1 : 1 0 20 4 3 0 0 100 0 0 20 4 3 0 0 100") &&
+                 lines.contains ("MixFX2 : 9 0 20 4 3 0 0 100 0 0 20 4 3 0 0 100"), "the mix effects lines are not as the firmware writes them: " + lines.joinIntoString (" | "));
+
+        // values outside the ranges, and bus routes with the channel's own inputs, are refused
+        require (Cli::PresetCommands::set ({ presetFile, { { "MixDelayFeedback", "130" } }, writeOptions () }).errorCode == Cli::ErrorCode::valueOutOfRange, "feedback 130 should be out of range");
+        require (Cli::PresetCommands::set ({ presetFile, { { "MixReverbLevelCv", "0A 0.5" } }, writeOptions () }).errorCode == Cli::ErrorCode::invalidValue, "a bus route can not use 0A");
+        require (Cli::PresetCommands::set ({ presetFile, { { "MixDelayTempo", "120 BPM" }, { "MixReverbLevelCv", "3B -0.25" } }, writeOptions () }).isOk (), "setting the tempo and a route failed");
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = presetFile;
+        const auto shown { Cli::PresetCommands::show (showArgs) };
+        require (static_cast<int> (shown.data ["parameters"]["MixDelayTempo"]) == 89 && juce::exactlyEqual (static_cast<double> (shown.data ["parameters"]["MixReverbDecay"]), 5.0) &&
+                 shown.data ["parameters"]["MixReverbLevelCv"]["input"] == "3B" && juce::exactlyEqual (static_cast<double> (shown.data ["parameters"]["MixReverbLevelCv"]["amount"]), -0.25),
+                 "the mix settings are not shown as set: " + juce::JSON::toString (shown.data ["parameters"]));
+
+        // back at the defaults, the mix effects lines go away
+        require (Cli::PresetCommands::reset ({ presetFile, { "MixReverbDecay", "channel.2.CompSidechain", "MixDelayTempo", "MixReverbLevelCv" }, writeOptions () }).isOk () &&
+                 ! readFile (presetFile).contains ("MixFX"), "resetting the mix settings should remove the lines");
+        require (readExtraLines (presetFile).joinIntoString ("\n") == juce::StringArray { "ExtrasFormat : 3", "EQ1 : 1 0 150 0 0 1000 0 0 10021 0 0", "FILT1 : 2 2505 20 50",
+                 "Grain1 : 1 600 400 20 0 0 0 50 100 100 0 0" }.joinIntoString ("\n") && originalText.contains ("ExtrasFormat : 2"), "the other lines should be as they were, in format 3");
+    }
+
     void testExtendedFrontEnd ()
     {
         const auto presetPath { getTestDataFolder ().getChildFile ("TestPreset/prst002.yml").getFullPathName () };
@@ -732,8 +768,8 @@ namespace
         require (dryRun.exitCode == 0 && dryRun.out.contains ("+   EQ1 : 1 0 150 0 0 1000 0 0 10021 0 0"), "--firmware extended should allow it: " + dryRun.out + dryRun.err);
         require (runCli ({ "--firmware=bogus", "preset", "list", presetPath }).exitCode == 2, "--firmware should only take auto, stock, or extended");
         const auto shown { runCli ({ "preset", "show", getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml").getFullPathName () }) };
-        require (shown.out.contains ("EqMidGain: -4.5") && shown.out.contains ("FilterType: LP 24") && shown.out.contains ("Other extra lines (kept as they are):\n  MixFX1"),
-                 "preset show should list the extended settings, then the mix effects lines: " + shown.out);
+        require (shown.out.contains ("EqMidGain: -4.5") && shown.out.contains ("FilterType: LP 24") && shown.out.contains ("CompRatio: 3:1") && ! shown.out.contains ("MixFX1"),
+                 "preset show should list the extended settings: " + shown.out);
     }
 
     ////////////////////////////////////////////////////////////////////
@@ -1659,6 +1695,7 @@ int main (int argc, char** argv)
             runTests ("extended firmware", { { "extended params", testExtendedParams },
                                              { "extended show", testExtendedShow },
                                              { "extended edits", testExtendedEdits },
+                                             { "extended mix effects", testExtendedMixEffects },
                                              { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--preset-files")

@@ -22,7 +22,7 @@ Each line is `Key : numbers`, at the preset's indent. `<c>` is a channel and `<z
 | `GrainCV<c>` | source and amount for size, overlap, spray, detune, slide, scan, shape, pan |
 | `TimeLock<c>` | on, then optionally tempo source, speed (0.1 % from 100 %), clock input, clock pulses |
 | `TimeLock<c>Z<z>` | the zone's loop length in beats, 1 to 128 |
-| `MixFX<n>` | 16 bytes of the mix effects settings (compressors, sends, reverb, delay) |
+| `MixFX<n>` | 16 bytes of the mix effects settings, from byte 16(n-1), written when any is not 0 |
 
 - **Zones.** A zone line gives the zone an EQ or a filter of its own. A zone that has one always has its `EQ` or `FILT` line.
 - **Frequencies** are steps of 1/120 octave, from 20 Hz to 20 kHz. They are written in whole hertz when that reads back as the same step, otherwise with two decimals. A8Manager uses the firmware's own formulas, so it writes the same digits.
@@ -30,6 +30,24 @@ Each line is `Key : numbers`, at the preset's indent. `<c>` is a channel and `<z
 - **Filter types** are 0 Off, 1 LP 24, 2 LP 12, 3 BP 24, 4 BP 12, 5 HP 24, 6 HP 12, 7 Notch 24, 8 Notch 12, 9 Band Stop, 10 Dual L/BP.
 - **Time Lock tempo sources** are 0 channel 1's (Own on channel 1), 1 Own, 2 Speed, 3 MIDI clock, 4 CV clock.
 - **Lines the firmware ignores**, such as a line with the wrong number of values, are kept by A8Manager as they are, and the validator warns about them. The firmware limits values outside its ranges. A8Manager does the same when it saves an edit, and the validator warns about them too.
+
+## Mix effects
+
+The `MixFX` bytes are the firmware's `struct mix_settings` (`ext/mix_fx.h`). Byte 0 is the layout, 1. When it is not 1 (ie. no `MixFX` lines), the firmware uses its defaults. CV route sources and amounts are signed bytes (252 is -4, off).
+
+| Bytes | Settings |
+|---|---|
+| 0 | the layout: 1 |
+| 1 to 64 | channel 1 to 8 compressors, 8 bytes each: ratio (0 Off, 1.5:1, 2:1, 3:1, 4:1, 6:1, 10:1, 20:1, 8 Limit), threshold (dB below full scale, 0 to 40), attack (0.05 to 100 ms as 0 to 10), release (20 to 2000 ms as 0 to 6), drive (%), gain (dB, 0 to 24), mix (%), sidechain (0 itself, 1 to 8 a channel, 9 the Sample input) |
+| 65 to 72 | the mix outputs' compressor, as a channel's |
+| 73 to 80, 81 to 88 | channel 1 to 8 reverb sends, then delay sends (%) |
+| 89 to 94 | reverb algorithm (0 to 9), decay (0.1 s, 2 to 100), damp, level, chorus rate, chorus depth |
+| 95 to 100 | delay time (1/16 to 1/1 as 0 to 10), feedback (0 to 120 %), low cut, high cut (0 to 6), level, tempo (0 MIDI clock, 1 to 8 a channel's Time Lock tempo, 9 to 209 for 40 to 240 BPM) |
+| 101 to 132 | channel 1 to 8 send CV routes: source and amount for the reverb send, then the delay send |
+| 133 to 152 | CV routes for decay, damp, reverb level, delay time, feedback, low cut, high cut, delay level, chorus rate, chorus depth |
+| 153 to 160 | channel 1 to 8 send points: 0 Post (after the channel's level and mute), 1 Pre |
+
+The defaults are a ratio of Off, a threshold of 20, attack 4, release 3, mix 100 %; reverb algorithm 1, decay 25, damp 20, level 80, chorus rate 40, depth 50; delay time 5, feedback 45, low cut 3, high cut 2, level 80, tempo MIDI clock; every route off, with an amount of 0.
 
 ## Cards
 

@@ -616,7 +616,11 @@ juce::String ExtendedSettings::getUncoveredText () const
 {
     if (! canEdit ())
         return originalText;
-    auto lines { getMixEffectsLines (mixEffects) };
+    // the mix effects are compared as settings, unless they are in a format the settings do not cover
+    auto hasUncoveredMixBytes { ! isMixFormatKnown () };
+    for (auto offset { kMixSettingsBytes }; offset < kMixEffectsBytes; ++offset)
+        hasUncoveredMixBytes = hasUncoveredMixBytes || mixEffects [static_cast<size_t> (offset)] != 0;
+    auto lines { hasUncoveredMixBytes ? getMixEffectsLines (mixEffects) : juce::StringArray () };
     lines.addArray (otherLines);
     return lines.joinIntoString ("\n");
 }

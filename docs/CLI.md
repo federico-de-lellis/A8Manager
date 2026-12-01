@@ -400,6 +400,8 @@ A8Manager and `a8cli` keep these lines when they save a preset, for either firmw
 | channel and zone | `EqOn`, `EqHpf` (Hz, 0 for off), `EqLowFreq`, `EqLowGain`, `EqLowQ`, the same for `Mid` and `High` (Hz, dB, Q 0 to 41), the CV routes `EqLowFreqCv` to `EqHpfCv`; `FilterType`, `FilterCutoff` (Hz), `FilterResonance`, `FilterExtra`, the CV routes `FilterCutoffCv` to `FilterTypeCv`, `FilterRightOffset` (cents) |
 | zone | `EqOwn` and `FilterOwn`: the zone has an EQ or a filter of its own. Without it, the zone's Eq and Filter values are not saved. `TimeLockBeats` (0 for Auto) |
 | channel | `GrainOn`, `GrainSize` (ms), `GrainOverlap`, `GrainSpray`, `GrainDetune`, `GrainOctave`, `GrainReverse`, `GrainPan`, `GrainShape`, `GrainScan`, `GrainSlide`, `GrainSkew`, and their CV routes `GrainSizeCv` to `GrainPanCv`; `TimeLockOn`, `TimeLockTempo`, `TimeLockSpeed` (%), `TimeLockClockInput`, `TimeLockClockPulses` |
+| channel (mix effects) | the channel's compressor: `CompRatio`, `CompThreshold` (dB below full scale), `CompAttack`, `CompRelease`, `CompDrive` (%), `CompGain` (dB), `CompMix` (%), `CompSidechain`; `ReverbSend`, `DelaySend` (%), `SendPoint` (Post or Pre), and the CV routes `ReverbSendCv`, `DelaySendCv` |
+| preset (mix effects) | the mix outputs' compressor, `MixCompRatio` to `MixCompSidechain`; the reverb, `MixReverbAlgo`, `MixReverbDecay` (s), `MixReverbDamp`, `MixReverbLevel`, `MixChorusRate`, `MixChorusDepth`; the delay, `MixDelayTime`, `MixDelayFeedback`, `MixDelayLowCut`, `MixDelayHighCut`, `MixDelayLevel`, `MixDelayTempo`; and their CV routes, `MixReverbDecayCv` to `MixChorusDepthCv`, which can not use `0A` to `0C` |
 
 CV routes are `cvInputAndAmount` values, as stock ones: `"1A 0.5"`. An amount of 1.00 is the firmware's 100.
 
@@ -407,7 +409,8 @@ CV routes are `cvInputAndAmount` values, as stock ones: `"1A 0.5"`. An amount of
 - **Limits.** Values the firmware would limit are limited when saved, with a warning. The Low and High bands allow 10 dB as a shelf (Q 0), 18 dB as a bell.
 - **Which presets.** Extended settings can be set in a preset that already has them, or that is on a card with the firmware's `ext-*.bin`. Otherwise `--firmware extended` is needed, and `--firmware stock` refuses them.
 - **Formats.** The firmware's lines have had 3 layouts. Older ones are read, and an edit writes the current one. A newer layout than A8Manager knows is kept as it is, and its settings can not be edited.
-- **Kept as text.** The mix effects lines, and lines A8Manager does not know, are kept as they are. `preset show` lists them under `otherExtraLines`, and `preset diff` compares them as text, under `extraLines`.
+- **Mix effects.** A preset without mix effects lines uses the firmware's defaults, and `preset show` reports them. The first mix setting writes all of them, as the module does, and the lines go away when every mix setting is back at its default.
+- **Kept as text.** Lines A8Manager does not know, and mix effects in a newer format, are kept as they are. `preset show` lists them under `otherExtraLines`, and `preset diff` compares them as text, under `extraLines`.
 
 ```sh
 a8cli preset show Card/Drums/prst001.yml                          # stock and extended settings
