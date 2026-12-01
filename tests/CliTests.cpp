@@ -256,7 +256,8 @@ namespace
     {
         juce::Array<juce::File> items;
         for (const auto& entry : juce::RangedDirectoryIterator (getTestDataFolder (), false, "*", juce::File::findFilesAndDirectories))
-            if (! entry.isDirectory () || entry.getFile ().getFileName () == "TestPreset" || entry.getFile ().getFileName () == "parse error")
+            if (! entry.isDirectory () || entry.getFile ().getFileName () == "TestPreset" || entry.getFile ().getFileName () == "parse error" ||
+                entry.getFile ().getFileName () == "ExtendedFirmware")
                 items.add (entry.getFile ());
         return items;
     }
@@ -1093,6 +1094,23 @@ namespace
         require (static_cast<int> (problems.data ["summary"]["macosMetadata"]) == 2, "the ._ file and .DS_Store should be found");
     }
 
+    void testValidateExtendedFirmware ()
+    {
+        // lines an extended firmware appends to presets are not errors: they are kept when the preset is saved
+        TestDataFixture fixture;
+        const auto folder { fixture.root.getChildFile ("card/Ext") };
+        require (fixture.data.getChildFile ("ExtendedFirmware").copyDirectoryTo (folder), "could not copy the extended firmware presets");
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder.getParentDirectory ();
+        const auto result { Cli::ValidateCommands::validate (validateArgs) };
+        require (result.isOk () && static_cast<int> (result.data ["summary"]["errors"]) == 0, "extended firmware presets should have no errors: " + juce::JSON::toString (result.data ["results"]));
+        auto numWithExtraLines { 0 };
+        for (const auto& resultEntry : *result.data ["results"].getArray ())
+            if (resultEntry ["file"].toString ().endsWith (".yml") && resultEntry ["text"].toString ().contains ("extra lines (kept)"))
+                ++numWithExtraLines;
+        require (numWithExtraLines == 4, "each preset should report its kept lines, found " + juce::String (numWithExtraLines));
+    }
+
     void testValidateFixes ()
     {
         TestDataFixture fixture;
@@ -1426,6 +1444,7 @@ int main (int argc, char** argv)
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });
         else if (selection == "--validate")
             runTests ("validate", { { "validate a clean folder and one with problems", testValidateCleanAndProblems },
+                                    { "validate extended firmware presets", testValidateExtendedFirmware },
                                     { "validate fixes", testValidateFixes },
                                     { "clean macOS metadata", testCleanMacMetadata } });
         else if (selection == "--sync")

@@ -226,6 +226,9 @@ std::tuple<uint64_t, std::optional<std::map<juce::String, uint64_t>>> ValidatorC
             });
         }
         PresetProperties presetProperties (assimil8orPreset.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        // lines at the end of the file that are not stock parameters (ie. extended firmware settings) are kept when the preset is saved
+        if (const auto numExtraLines { juce::StringArray::fromLines (presetProperties.getExtraLines ()).size () }; numExtraLines > 0)
+            validatorResultProperties.update (ValidatorResultProperties::ResultTypeInfo, juce::String (numExtraLines) + " extra " + (numExtraLines == 1 ? "line" : "lines") + " (kept)", false);
         if (presetProperties.isValid ())
         {
             presetProperties.forEachChannel ([this, &file, &validatorResultProperties, &sampleSizeList] (juce::ValueTree channelVT, int)
