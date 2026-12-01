@@ -34,14 +34,6 @@ namespace Cli
                 return folder;
             }
 
-            // the name AudioManager::stageSampleForPreset gives a sample in the preset folder
-            juce::File getStagedFile (AudioManager& audioManager, juce::File sourceFile, juce::File folder)
-            {
-                if (audioManager.isAssimil8orSupportedAudioFile (sourceFile))
-                    return folder.getChildFile (sourceFile.getFileName ());
-                return folder.getChildFile (sourceFile.getFileNameWithoutExtension ()).withFileExtension ("wav");
-            }
-
             juce::var describeSample (AudioManager& audioManager, juce::File file)
             {
                 VarObject description;
@@ -143,6 +135,13 @@ namespace Cli
                 result.data = VarObject ().set ("file", args.file.getFullPathName ()).set ("outputs", outputList);
                 return result;
             }
+        }
+
+        juce::File getStagedFile (AudioManager& audioManager, juce::File sourceFile, juce::File folder)
+        {
+            if (audioManager.isAssimil8orSupportedAudioFile (sourceFile))
+                return folder.getChildFile (sourceFile.getFileName ());
+            return folder.getChildFile (sourceFile.getFileNameWithoutExtension ()).withFileExtension ("wav");
         }
 
         CommandResult info (const InfoArgs& args)

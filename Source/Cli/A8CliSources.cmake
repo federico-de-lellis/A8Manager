@@ -41,6 +41,8 @@ set(A8CLI_CORE_SOURCES
 
 # the command layer: plain functions returning a CommandResult. no printing, argument parsing, or exit ()
 set(A8CLI_COMMAND_SOURCES
+    ${A8CLI_SOURCE_DIR}/Commands/BuildCommands.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/BuildCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
     ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.cpp

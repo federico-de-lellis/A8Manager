@@ -2,6 +2,7 @@
 
 #include "CommandResult.h"
 #include "PresetEdits.h"
+#include "Assimil8or/Audio/AudioManager.h"
 
 namespace Cli
 {
@@ -65,6 +66,9 @@ namespace Cli
             WriteOptions writeOptions;
         };
         CommandResult rename (const RenameArgs& args);
+
+        // the file AudioManager::stageSampleForPreset puts sourceFile in, in folder (converted samples become .wav files)
+        juce::File getStagedFile (AudioManager& audioManager, juce::File sourceFile, juce::File folder);
 
         // samples in a folder that no preset in that folder uses. with trash, they are moved to the trash
         struct UnusedArgs

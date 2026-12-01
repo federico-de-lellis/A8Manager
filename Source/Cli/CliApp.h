@@ -51,6 +51,7 @@ namespace Cli
         std::istream* input { &std::cin };
 
         std::vector<CommandSpec> getCommandSpecs ();
+        static bool isStandardInputATerminal ();
         void printUsage (std::ostream& stream);
         void printCommandUsage (const CommandSpec& commandSpec, std::ostream& stream);
         void printResult (const CommandResult& result, const CommandSpec* commandSpec, const GlobalOptions& globalOptions, std::ostream& out, std::ostream& err);

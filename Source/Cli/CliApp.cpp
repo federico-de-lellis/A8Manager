@@ -1,6 +1,7 @@
 #include "CliApp.h"
 #include "CliText.h"
 #include "Commands/FileOps.h"
+#include <unistd.h>
 
 namespace Cli
 {
@@ -11,6 +12,11 @@ namespace Cli
         if (const auto option { options.find (name) }; option != options.end ())
             return option->second;
         return {};
+    }
+
+    bool CliApp::isStandardInputATerminal ()
+    {
+        return isatty (STDIN_FILENO) != 0;
     }
 
     void CliApp::printUsage (std::ostream& stream)

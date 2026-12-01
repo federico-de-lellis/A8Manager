@@ -8,6 +8,7 @@
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/PresetArchive.h"
 #include "Cli/Commands/EditSession.h"
+#include "Cli/Commands/BuildCommands.h"
 #include "Cli/Commands/MidiCommands.h"
 #include "Cli/Commands/SyncCommands.h"
 #include "Cli/Commands/ValidateCommands.h"
@@ -1198,6 +1199,145 @@ namespace
         require (card.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0, "the refused sync changed the card");
     }
 
+    ////////////////////////////////////////////////////////////////////
+    // building presets
+    ////////////////////////////////////////////////////////////////////
+    void testZoneBalance ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst001.yml") };
+        Cli::ZoneCommands::ZoneArgs zoneArgs;
+        zoneArgs.presetFile = presetFile;
+        zoneArgs.operation = Cli::ZoneCommands::Operation::balance;
+        zoneArgs.channel = 1;
+        zoneArgs.balanceType = EditManager::VoltageBalanceType::distributeAcross10V;
+        zoneArgs.writeOptions = writeOptions ();
+        require (Cli::ZoneCommands::run (zoneArgs).isOk (), "balance failed");
+        // eight zones over 10V: 3.75, 2.5, ... -3.75, and the last stays at -5
+        require (std::abs (static_cast<double> (showZone (presetFile, 1, 1, "MinVoltage")) - 3.75) < 1e-6 && std::abs (static_cast<double> (showZone (presetFile, 1, 7, "MinVoltage")) + 3.75) < 1e-6,
+                 "10V balance gave the wrong voltages");
+        zoneArgs.balanceType = EditManager::VoltageBalanceType::distribute1vPerOct;
+        require (Cli::ZoneCommands::run (zoneArgs).isOk () && std::abs (static_cast<double> (showZone (presetFile, 1, 7, "MinVoltage")) - 0.04) < 1e-6 &&
+                 std::abs (static_cast<double> (showZone (presetFile, 1, 6, "MinVoltage")) - 0.1233) < 1e-6, "kbd balance should step 0.0833V up from 0.04V");
+        zoneArgs.channel = 2;
+        require (Cli::ZoneCommands::run (zoneArgs).errorCode == Cli::ErrorCode::refused, "a channel with no zones can not be balanced");
+    }
+
+    void testChannelCopy ()
+    {
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("TestPreset/prst001.yml") };
+        require (Cli::PresetCommands::set ({ presetFile, { { "channel.1.Pitch", "7" }, { "channel.1.PlayMode", "One Shot" } }, writeOptions () }).isOk (), "could not set up channel 1");
+        Cli::BuildCommands::ChannelCopyArgs copyArgs;
+        copyArgs.presetFile = presetFile;
+        copyArgs.sourceChannel = 1;
+        copyArgs.destinationChannels = { 2, 3 };
+        copyArgs.writeOptions = writeOptions ();
+        require (Cli::BuildCommands::copyChannel (copyArgs).isOk (), "copying settings failed");
+        require (juce::exactlyEqual (static_cast<double> (showChannel (presetFile, 3, "Pitch")), 7.0) && static_cast<int> (showChannel (presetFile, 2, "PlayMode")) == 1, "the settings were not copied");
+        require (showZone (presetFile, 2, 1, "Sample").toString ().isEmpty (), "copying settings should not copy zones");
+
+        copyArgs.what = Cli::BuildCommands::CopyWhat::zones;
+        copyArgs.destinationChannels = { 2 };
+        require (Cli::BuildCommands::copyChannel (copyArgs).isOk () && showZone (presetFile, 2, 8, "Sample").toString () == "8.wav", "the zones were not copied");
+        copyArgs.destinationChannels = { 9 };
+        require (Cli::BuildCommands::copyChannel (copyArgs).errorCode == Cli::ErrorCode::valueOutOfRange, "channel 9 does not exist");
+    }
+
+    void testNoteNames ()
+    {
+        using Cli::BuildCommands::findNoteInName;
+        require (findNoteInName ("Piano C3") == 60 && findNoteInName ("Pad_F#2") == 54 && findNoteInName ("Strings Db4 soft") == 73 && findNoteInName ("bass-A-1") == 21,
+                 "note names were not read");
+        require (! findNoteInName ("Bass2").has_value () && ! findNoteInName ("Kick 808").has_value () && ! findNoteInName ("Cello").has_value (), "words that are not notes were read as notes");
+        require (findNoteInName ("C2 to C4 Piano C3") == 60, "the last note in a name should be used");
+    }
+
+    void testKitBuild ()
+    {
+        TestDataFixture fixture;
+        const auto samples { fixture.other.getChildFile ("samples") };
+        require (samples.createDirectory ().wasOk (), "could not create the samples folder");
+        writeIntegerWav (samples.getChildFile ("1 kick.wav"), 1);
+        writeIntegerWav (samples.getChildFile ("2 snare.wav"), 2);
+        writeIntegerWav (samples.getChildFile ("3 hat.wav"), 1);
+        writeAiff (samples.getChildFile ("4 clap.aif"));
+        const auto kitFolder { fixture.other.getChildFile ("kit") };
+        require (kitFolder.createDirectory ().wasOk (), "could not create the kit folder");
+
+        Cli::BuildCommands::KitArgs kitArgs;
+        kitArgs.folder = kitFolder;
+        kitArgs.samples = { samples.getChildFile ("1 kick.wav"), samples.getChildFile ("2 snare.wav"), samples.getChildFile ("3 hat.wav"), samples.getChildFile ("4 clap.aif") };
+        kitArgs.name = "Drums";
+        kitArgs.oneShot = true;
+        kitArgs.writeOptions = writeOptions (true);
+        require (Cli::BuildCommands::buildKit (kitArgs).isOk () && kitFolder.getNumberOfChildFiles (juce::File::findFiles) == 0, "a dry run made files");
+
+        kitArgs.writeOptions = writeOptions ();
+        const auto built { Cli::BuildCommands::buildKit (kitArgs) };
+        require (built.isOk (), "kit build failed: " + built.errorMessage);
+        const auto presetFile { kitFolder.getChildFile ("prst001.yml") };
+        // the stereo snare uses channels 2 and 3, so the hat is on 4 and the clap (converted to .wav) on 5
+        require (showZone (presetFile, 1, 1, "Sample").toString () == "1 kick.wav" && showZone (presetFile, 2, 1, "Sample").toString () == "2 snare.wav" &&
+                 static_cast<int> (showChannel (presetFile, 3, "ChannelMode")) == 2 && showZone (presetFile, 4, 1, "Sample").toString () == "3 hat.wav" &&
+                 showZone (presetFile, 5, 1, "Sample").toString () == "4 clap.wav", "the kit layout is wrong");
+        require (static_cast<int> (showChannel (presetFile, 1, "PlayMode")) == 1 && static_cast<int> (showChannel (presetFile, 5, "PlayMode")) == 1, "--one-shot was not applied");
+        require (kitFolder.getChildFile ("4 clap.wav").existsAsFile () && samples.getChildFile ("4 clap.aif").existsAsFile (), "the clap should be converted into the kit, and the original kept");
+
+        kitArgs.layout = Cli::BuildCommands::KitLayout::zones;
+        kitArgs.oneShot = false;
+        const auto zones { Cli::BuildCommands::buildKit (kitArgs) };
+        require (zones.isOk () && static_cast<int> (zones.data ["number"]) == 2, "the zones kit should be preset 2");
+        const auto zonesFile { kitFolder.getChildFile ("prst002.yml") };
+        require (showZone (zonesFile, 1, 4, "Sample").toString () == "4 clap.wav" && juce::exactlyEqual (static_cast<double> (showZone (zonesFile, 1, 4, "MinVoltage")), -5.0), "the zones kit layout is wrong");
+
+        kitArgs.layout = Cli::BuildCommands::KitLayout::channels;
+        kitArgs.firstChannel = 6;
+        require (Cli::BuildCommands::buildKit (kitArgs).errorCode == Cli::ErrorCode::valueOutOfRange, "five channels' worth of samples do not fit from channel 6");
+    }
+
+    void testMultisampleMap ()
+    {
+        TestDataFixture fixture;
+        const auto samples { fixture.other.getChildFile ("piano") };
+        require (samples.createDirectory ().wasOk (), "could not create the samples folder");
+        juce::Array<juce::File> files;
+        for (const auto note : { "C2", "F#2", "C3", "G3", "C4" })
+        {
+            files.add (samples.getChildFile (juce::String ("Piano ") + note + ".wav"));
+            writeIntegerWav (files.getLast (), 1);
+        }
+        Cli::PresetCommands::CreateArgs createArgs;
+        createArgs.folder = fixture.other;
+        require (Cli::PresetCommands::create (createArgs).isOk (), "could not create the preset");
+        const auto presetFile { fixture.other.getChildFile ("prst001.yml") };
+
+        Cli::BuildCommands::MultisampleArgs mapArgs;
+        mapArgs.presetFile = presetFile;
+        mapArgs.channel = 1;
+        mapArgs.samples = files;
+        mapArgs.zonesCv = "1A";
+        mapArgs.writeOptions = writeOptions ();
+        const auto mapped { Cli::BuildCommands::mapMultisample (mapArgs) };
+        require (mapped.isOk (), "mapping failed: " + mapped.errorMessage);
+        // highest note first. C4's zone starts at A#3 (halfway to G3), so its minimum is A3 + 0.5 semitone above C3 at 0V
+        require (showZone (presetFile, 1, 1, "Sample").toString () == "Piano C4.wav" && showZone (presetFile, 1, 5, "Sample").toString () == "Piano C2.wav", "the zones are not in note order");
+        require (std::abs (static_cast<double> (showZone (presetFile, 1, 1, "MinVoltage")) - 9.5 / 12.0) < 1e-5, "C4's minimum voltage is wrong");
+        require (juce::exactlyEqual (static_cast<double> (showZone (presetFile, 1, 1, "PitchOffset")), -12.0) && juce::exactlyEqual (static_cast<double> (showZone (presetFile, 1, 4, "PitchOffset")), 6.0),
+                 "the pitch offsets should cancel each note's voltage");
+        require (juce::exactlyEqual (static_cast<double> (showZone (presetFile, 1, 5, "MinVoltage")), -5.0), "the lowest zone should be at -5V");
+        require (showChannel (presetFile, 1, "ZonesCV").toString () == "1A", "--zones-cv was not set");
+
+        require (Cli::BuildCommands::mapMultisample (mapArgs).errorCode == Cli::ErrorCode::refused, "a channel with zones needs --allow-data-loss");
+        writeIntegerWav (samples.getChildFile ("Piano soft.wav"), 1);
+        mapArgs.channel = 2;
+        mapArgs.samples.add (samples.getChildFile ("Piano soft.wav"));
+        require (Cli::BuildCommands::mapMultisample (mapArgs).errorCode == Cli::ErrorCode::invalidValue, "a sample with no note in its name should be rejected");
+        mapArgs.samples = files;
+        mapArgs.zeroVoltNote = "C8";
+        require (Cli::BuildCommands::mapMultisample (mapArgs).errorCode == Cli::ErrorCode::valueOutOfRange, "notes far below the 0V note do not fit in -5V");
+    }
+
 }
 
 int main (int argc, char** argv)
@@ -1206,7 +1346,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives | --application-paths | --midi | --validate | --sync");
+        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives | --application-paths | --midi | --validate | --sync | --build");
         const juce::String selection { argv [1] };
         if (selection == "--params")
             runTests ("params", { { "params list covers every parameter", testParamsListCoversEveryParameter },
@@ -1269,6 +1409,12 @@ int main (int argc, char** argv)
         else if (selection == "--sync")
             runTests ("sync", { { "sync", testSync },
                                 { "sync needs confirmation", testFrontEndSyncNeedsConfirmation } });
+        else if (selection == "--build")
+            runTests ("build", { { "zone balance", testZoneBalance },
+                                 { "channel copy", testChannelCopy },
+                                 { "note names", testNoteNames },
+                                 { "kit build", testKitBuild },
+                                 { "multisample map", testMultisampleMap } });
         else
             require (false, "Unknown test selection: " + selection);
     }

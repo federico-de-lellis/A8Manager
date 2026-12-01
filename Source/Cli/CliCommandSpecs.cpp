@@ -4,10 +4,10 @@
 #include "Commands/ParamsCommands.h"
 #include "Commands/PresetCommands.h"
 #include "Commands/PresetPath.h"
+#include "Commands/BuildCommands.h"
 #include "Commands/MidiCommands.h"
 #include "Commands/SampleCommands.h"
 #include "Commands/SyncCommands.h"
-#include <unistd.h>
 #include "Commands/ValidateCommands.h"
 #include "Commands/ZoneCommands.h"
 
@@ -265,6 +265,36 @@ namespace Cli
                 printChanges (result, globalOptions, out);
             else
                 writeLine (out, juce::String (static_cast<int> (result.changes.size ())) + " change(s) made");
+        }
+
+        void printBuild (const CommandResult& result, const GlobalOptions& globalOptions, std::ostream& out)
+        {
+            if (result.data ["layout"].isArray ())
+                for (const auto& entry : *result.data ["layout"].getArray ())
+                    writeLine (out, "channel " + entry ["channel"].toString () + " zone " + entry ["zone"].toString () + ": " + entry ["sample"].toString ());
+            if (result.data ["zones"].isArray ())
+                for (const auto& zone : *result.data ["zones"].getArray ())
+                    writeLine (out, "zone " + zone ["zone"].toString () + ": " + zone ["note"].toString ().paddedRight (' ', 4) + " MinVoltage " +
+                                    juce::String (static_cast<double> (zone ["minVoltage"]), 3) + ", PitchOffset " + zone ["pitchOffset"].toString () + "  " + zone ["sample"].toString ());
+            printChanges (result, globalOptions, out);
+        }
+
+        // samples given as files, or as one folder whose audio files are used, sorted by name
+        juce::Array<juce::File> getSampleArguments (const juce::StringArray& paths)
+        {
+            juce::Array<juce::File> samples;
+            if (paths.size () == 1 && getFileArgument (paths [0]).isDirectory ())
+            {
+                AudioManager audioManager;
+                for (const auto& entry : juce::RangedDirectoryIterator (getFileArgument (paths [0]), false, "*", juce::File::findFiles))
+                    if (! entry.getFile ().getFileName ().startsWithChar ('.') && audioManager.isA8ManagerSupportedAudioFile (entry.getFile ()))
+                        samples.add (entry.getFile ());
+                std::sort (samples.begin (), samples.end (), [] (const juce::File& first, const juce::File& second) { return first.getFileName ().compareNatural (second.getFileName ()) < 0; });
+                return samples;
+            }
+            for (const auto& path : paths)
+                samples.add (getFileArgument (path));
+            return samples;
         }
 
         ////////////////////////////////////////////////////////////////////
@@ -688,7 +718,7 @@ namespace Cli
                      const auto plan { SyncCommands::plan (syncArgs) };
                      if (! plan.isOk ())
                          return plan;
-                     const auto isInteractive { input == &std::cin && isatty (STDIN_FILENO) != 0 && ! globalOptions.json };
+                     const auto isInteractive { input == &std::cin && isStandardInputATerminal () && ! globalOptions.json };
                      if (! isInteractive)
                          return CommandResult::failure ("sync", ErrorCode::refused, "sync changes the card, so it has to be confirmed. run it with --dry-run to see what it would do, then with --yes", plan.data);
                      printSyncPlan (plan.data, std::cerr);
@@ -702,6 +732,83 @@ namespace Cli
                      syncArgs.onProgress = [] (juce::String progress) { std::cerr << progress.toStdString () << "\n"; };
                  return SyncCommands::sync (syncArgs);
              }, printSync);
+
+        add ("channel", "copy", "<preset-file> <channel> <to-channel|all> [<to-channel> ...] [--what settings|zones|all|minvoltages]",
+             "copy a channel's settings (default), zones, both, or zone minimum voltages to other channels, as the channel Clone menu does",
+             { "--what" }, { "--allow-parse-errors", "--allow-data-loss" }, 3, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const juce::String commandName { "channel.copy" };
+                 BuildCommands::ChannelCopyArgs copyArgs;
+                 copyArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 const auto sourceChannel { parseInteger (parsedArgs.positionals [1]) };
+                 if (! sourceChannel.has_value ())
+                     return usageError (commandName, "channels must be numbers from 1 to 8");
+                 copyArgs.sourceChannel = sourceChannel.value ();
+                 for (auto argIndex { 2 }; argIndex < parsedArgs.positionals.size (); ++argIndex)
+                 {
+                     if (parsedArgs.positionals [argIndex] == "all")
+                     {
+                         for (auto channel { 1 }; channel <= kNumChannels; ++channel)
+                             copyArgs.destinationChannels.push_back (channel);
+                         continue;
+                     }
+                     const auto channel { parseInteger (parsedArgs.positionals [argIndex]) };
+                     if (! channel.has_value ())
+                         return usageError (commandName, "channels must be numbers from 1 to 8, or all");
+                     copyArgs.destinationChannels.push_back (channel.value ());
+                 }
+                 const auto what { parsedArgs.getOption ("--what").value_or ("settings") };
+                 if (what == "settings") copyArgs.what = BuildCommands::CopyWhat::settings;
+                 else if (what == "zones") copyArgs.what = BuildCommands::CopyWhat::zones;
+                 else if (what == "all") copyArgs.what = BuildCommands::CopyWhat::settingsAndZones;
+                 else if (what == "minvoltages") copyArgs.what = BuildCommands::CopyWhat::minVoltages;
+                 else return usageError (commandName, "--what takes settings, zones, all, or minvoltages");
+                 copyArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return BuildCommands::copyChannel (copyArgs);
+             }, printChanges);
+
+        add ("kit", "build", "<folder> <sample-folder|file> [<file> ...] [--layout channels|zones] [--first-channel N] [--number N] [--name NAME] [--one-shot]",
+             "make a new preset from samples: one per channel (a drum kit, stereo samples use two), or one per zone of a channel",
+             { "--layout", "--first-channel", "--number", "--name" }, { "--one-shot" }, 2, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 const juce::String commandName { "kit.build" };
+                 BuildCommands::KitArgs kitArgs;
+                 kitArgs.folder = getFileArgument (parsedArgs.positionals [0]);
+                 kitArgs.samples = getSampleArguments (juce::StringArray (parsedArgs.positionals.begin () + 1, parsedArgs.positionals.size () - 1));
+                 const auto layout { parsedArgs.getOption ("--layout").value_or ("channels") };
+                 if (layout != "channels" && layout != "zones")
+                     return usageError (commandName, "--layout takes channels or zones");
+                 kitArgs.layout = layout == "zones" ? BuildCommands::KitLayout::zones : BuildCommands::KitLayout::channels;
+                 CommandResult error;
+                 std::optional<int> firstChannel;
+                 if (! getNumberOption (parsedArgs, "--first-channel", commandName, firstChannel, error) || ! getNumberOption (parsedArgs, "--number", commandName, kitArgs.number, error))
+                     return error;
+                 kitArgs.firstChannel = firstChannel.value_or (1);
+                 kitArgs.name = parsedArgs.getOption ("--name");
+                 kitArgs.oneShot = parsedArgs.hasFlag ("--one-shot");
+                 kitArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return BuildCommands::buildKit (kitArgs);
+             }, printBuild);
+
+        add ("multisample", "map", "<preset-file> <channel> <sample-folder|file> [<file> ...] [--zero-volt-note C3] [--zones-cv INPUT]",
+             "assign samples to a channel's zones by the note in their names (C3, F#2), with minimum voltages at 1V/octave and pitch offsets to match",
+             { "--zero-volt-note", "--zones-cv" }, { "--allow-parse-errors", "--allow-data-loss" }, 3, kManyArguments,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 BuildCommands::MultisampleArgs multisampleArgs;
+                 multisampleArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 const auto channel { parseInteger (parsedArgs.positionals [1]) };
+                 if (! channel.has_value ())
+                     return usageError ("multisample.map", "the channel must be a number from 1 to 8");
+                 multisampleArgs.channel = channel.value ();
+                 multisampleArgs.samples = getSampleArguments (juce::StringArray (parsedArgs.positionals.begin () + 2, parsedArgs.positionals.size () - 2));
+                 multisampleArgs.zeroVoltNote = parsedArgs.getOption ("--zero-volt-note").value_or ("C3");
+                 multisampleArgs.zonesCv = parsedArgs.getOption ("--zones-cv");
+                 multisampleArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return BuildCommands::mapMultisample (multisampleArgs);
+             }, printBuild);
 
         // the zone tools
         auto addZoneCommand = [&add] (ZoneCommands::Operation operation, juce::String verb, juce::String arguments, juce::String summary, bool takesZone, bool takesCount)
@@ -733,6 +840,30 @@ namespace Cli
         addZoneCommand (ZoneCommands::Operation::explode, "explode", "<preset-file> <channel> <zone> <count>", "slice a zone's sample into count zones", true, true);
         addZoneCommand (ZoneCommands::Operation::flip, "flip", "<preset-file> <channel> <zone> <count>", "reverse the order of count zones; minimum voltages stay in place", true, true);
         addZoneCommand (ZoneCommands::Operation::clear, "clear", "<preset-file> <channel>", "delete every zone of a channel", false, false);
+
+        add ("zone", "balance", "<preset-file> <channel> <5v|10v|kbd|maj>",
+             "spread the minimum voltages of a channel's zones, as the Balance menu does: over 5V or 10V, in semitones (kbd), or a major scale (maj)",
+             {}, { "--allow-parse-errors", "--allow-data-loss" }, 3, 3,
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
+             {
+                 ZoneCommands::ZoneArgs zoneArgs;
+                 zoneArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
+                 zoneArgs.operation = ZoneCommands::Operation::balance;
+                 const auto channel { parseInteger (parsedArgs.positionals [1]) };
+                 if (! channel.has_value ())
+                     return usageError ("zone.balance", "the channel must be a number from 1 to 8");
+                 zoneArgs.channel = channel.value ();
+                 const std::map<juce::String, EditManager::VoltageBalanceType> balanceTypes { { "5v", EditManager::VoltageBalanceType::distributeAcross5V },
+                                                                                             { "10v", EditManager::VoltageBalanceType::distributeAcross10V },
+                                                                                             { "kbd", EditManager::VoltageBalanceType::distribute1vPerOct },
+                                                                                             { "maj", EditManager::VoltageBalanceType::distribute1vPerOctMajor } };
+                 const auto balanceType { balanceTypes.find (parsedArgs.positionals [2].toLowerCase ()) };
+                 if (balanceType == balanceTypes.end ())
+                     return usageError ("zone.balance", "the balance must be 5v, 10v, kbd, or maj");
+                 zoneArgs.balanceType = balanceType->second;
+                 zoneArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
+                 return ZoneCommands::run (zoneArgs);
+             }, printChanges);
 
         return commandSpecs;
     }

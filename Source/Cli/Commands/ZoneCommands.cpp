@@ -17,6 +17,7 @@ namespace Cli
                 case Operation::explode: return "zone.explode";
                 case Operation::flip: return "zone.flip";
                 case Operation::clear: return "zone.clear";
+                case Operation::balance: return "zone.balance";
             }
             jassertfalse;
             return {};
@@ -34,7 +35,8 @@ namespace Cli
                 return fail (ErrorCode::notFound, "preset file not found: " + args.presetFile.getFullPathName (), VarObject ().set ("file", args.presetFile.getFullPathName ()));
             if (args.channel < 1 || args.channel > kNumChannels)
                 return fail (ErrorCode::valueOutOfRange, "channel must be between 1 and " + juce::String (kNumChannels), VarObject ().set ("channel", args.channel).set ("min", 1).set ("max", kNumChannels));
-            if (args.operation != Operation::clear && (args.zone < 1 || args.zone > kNumZones))
+            const auto usesZone { args.operation != Operation::clear && args.operation != Operation::balance };
+            if (usesZone && (args.zone < 1 || args.zone > kNumZones))
                 return fail (ErrorCode::valueOutOfRange, "zone must be between 1 and " + juce::String (kNumZones), VarObject ().set ("zone", args.zone).set ("min", 1).set ("max", kNumZones));
 
             const auto loadedPreset { PresetFiles::load (args.presetFile) };
@@ -54,7 +56,7 @@ namespace Cli
                 if (channelProperties.getChannelMode () == ChannelProperties::ChannelMode::stereoRight)
                     return fail (ErrorCode::refused, "channel " + juce::String (args.channel) + " is the right side of a stereo pair. edit the zones of channel " +
                                  juce::String (args.channel - 1) + ", and the right side follows", VarObject ().set ("channel", args.channel));
-                if (args.operation != Operation::clear && ! PresetFiles::isZoneUsed (channelProperties.getZoneVT (zoneIndex)))
+                if (usesZone && ! PresetFiles::isZoneUsed (channelProperties.getZoneVT (zoneIndex)))
                     return fail (ErrorCode::refused, "zone " + juce::String (args.zone) + " of channel " + juce::String (args.channel) + " has no sample",
                                  VarObject ().set ("channel", args.channel).set ("zone", args.zone));
             }
@@ -99,6 +101,11 @@ namespace Cli
                     editManager.flipZones (channelIndex, zoneIndex, args.count);
                     break;
                 }
+                case Operation::balance:
+                    if (numUsedZones < 2)
+                        return fail (ErrorCode::refused, "channel " + juce::String (args.channel) + " needs at least 2 zones to balance");
+                    editManager.balanceVoltages (channelIndex, args.balanceType);
+                    break;
                 case Operation::clear:
                     if (numUsedZones == 0)
                         return fail (ErrorCode::refused, "channel " + juce::String (args.channel) + " has no zones");
