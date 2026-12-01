@@ -694,6 +694,20 @@ void ExtendedSettings::copyChannelSettings (int fromChannelIndex, int toChannelI
     to.grain = from.grain;
     to.grain.values [grainOn] = destinationGrainOn;
     to.timeLock = from.timeLock;
+
+    // the channel's part of the mix effects: its compressor, sends, send point, and send routes (mix_channel_put)
+    std::vector<std::pair<int, int>> mixOffsets;
+    for (auto field { 0 }; field < kMixCompFields; ++field)
+        mixOffsets.emplace_back (getMixCompOffset (fromChannelIndex, field), getMixCompOffset (toChannelIndex, field));
+    for (const auto isDelay : { false, true })
+    {
+        mixOffsets.emplace_back (getMixSendOffset (fromChannelIndex, isDelay), getMixSendOffset (toChannelIndex, isDelay));
+        mixOffsets.emplace_back (getMixSendRouteOffset (fromChannelIndex, isDelay), getMixSendRouteOffset (toChannelIndex, isDelay));
+        mixOffsets.emplace_back (getMixSendRouteOffset (fromChannelIndex, isDelay) + 1, getMixSendRouteOffset (toChannelIndex, isDelay) + 1);
+    }
+    mixOffsets.emplace_back (getMixSendPointOffset (fromChannelIndex), getMixSendPointOffset (toChannelIndex));
+    for (const auto& [fromOffset, toOffset] : mixOffsets)
+        setMixValue (toOffset, getMixValue (fromOffset));
 }
 
 void ExtendedSettings::applyLimits ()

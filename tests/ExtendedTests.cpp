@@ -169,6 +169,13 @@ namespace
         require (copied.eq.hasSameSettings (original.channels [0].eq) && copied.filter.hasSameSettings (original.channels [0].filter) && copied.timeLock.on &&
                  copied.grain.values [ExtendedFirmware::grainSize] == 800 && copied.grain.values [ExtendedFirmware::grainOn] == 0 && ! copied.zones [1].eq.own,
                  "copyChannelSettings should copy the channel's settings, but not Grain On or the zones");
+        using namespace ExtendedFirmware;
+        require (settings.getMixValue (getMixCompOffset (4, compRatio)) == 3 && settings.getMixValue (getMixSendOffset (4, false)) == 30 &&
+                 settings.getMixSignedValue (getMixSendRouteOffset (4, false)) == 0 && settings.getMixSignedValue (getMixSendRouteOffset (4, false) + 1) == 50 &&
+                 settings.getMixValue (getMixCompOffset (0, compRatio)) == 3, "copyChannelSettings should copy the channel's mix effects");
+        auto noMix { ExtendedSettings::fromText ("ExtrasFormat : 3\nEQ1 : 1 0 150 0 0 1000 0 0 10021 0 0") };
+        noMix.copyChannelSettings (0, 1);
+        require (! noMix.hasMixEffects (), "copying a channel's default mix effects should not write any");
 
         settings.copyZone (0, 1, 4, 5);
         require (settings.channels [4].zones [5].eq.own && settings.channels [4].zones [5].eq.gain [1] == 60, "copyZone should copy the zone's own EQ");

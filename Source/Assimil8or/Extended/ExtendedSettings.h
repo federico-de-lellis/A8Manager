@@ -113,7 +113,8 @@ public:
     void copyZone (int fromChannelIndex, int fromZoneIndex, int toChannelIndex, int toZoneIndex);
     void swapZones (int channelIndex, int firstZoneIndex, int secondZoneIndex);
     void clearZone (int channelIndex, int zoneIndex);
-    // the channel's EQ, filter, grain, and Time Lock settings, but not its zones'. Grain On stays as it is, as one channel plays grains
+    // the channel's EQ, filter, grain, Time Lock, and mix effects settings, but not its zones'. Grain On stays as it is, as one
+    // channel plays grains
     void copyChannelSettings (int fromChannelIndex, int toChannelIndex);
 
     std::array<ExtendedChannel, ExtendedFirmware::kChannels> channels;
