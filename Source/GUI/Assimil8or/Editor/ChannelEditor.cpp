@@ -181,6 +181,7 @@ void ChannelEditor::copyZone (int zoneIndex, bool settingsOnly)
     copyBufferZoneProperties.copyFrom (zoneProperties [static_cast<size_t> (zoneIndex)].getValueTree (), settingsOnly);
     if (settingsOnly)
         copyBufferZoneProperties.setSample ("", false);
+    editManager->copyExtendedZoneSettings (channelIndex, zoneIndex);
     *zoneCopyBufferHasData = true;
 }
 
@@ -188,6 +189,7 @@ void ChannelEditor::copyZone (int zoneIndex, bool settingsOnly)
 void ChannelEditor::pasteZone (int zoneIndex)
 {
     zoneProperties [static_cast<size_t> (zoneIndex)].copyFrom (copyBufferZoneProperties.getValueTree (), copyBufferZoneProperties.getSample ().isEmpty ());
+    editManager->pasteExtendedZoneSettings (channelIndex, zoneIndex);
     // if this is not on the end
     if (zoneIndex < editManager->getNumUsedZones (channelIndex) - 1)
     {

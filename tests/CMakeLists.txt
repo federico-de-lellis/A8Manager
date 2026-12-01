@@ -23,7 +23,8 @@ target_compile_definitions(A8ManagerRegressionTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    DONT_SET_USING_JUCE_NAMESPACE=1)
+    DONT_SET_USING_JUCE_NAMESPACE=1
+    A8_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test_data")
 target_link_libraries(A8ManagerRegressionTests PRIVATE
     A8ManagerBinaryData
     juce::juce_audio_formats
@@ -33,9 +34,50 @@ target_link_libraries(A8ManagerRegressionTests PRIVATE
 
 add_test(NAME ParserCvRegression COMMAND A8ManagerRegressionTests --parser-cv)
 add_test(NAME WriterRegression COMMAND A8ManagerRegressionTests --writer)
+add_test(NAME ExtraLinesRegression COMMAND A8ManagerRegressionTests --extra-lines)
 add_test(NAME StereoSplitRegression COMMAND A8ManagerRegressionTests --stereo-split)
 add_test(NAME SampleStagingRegression COMMAND A8ManagerRegressionTests --sample-staging)
-set_tests_properties(ParserCvRegression WriterRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+set_tests_properties(ParserCvRegression WriterRegression ExtraLinesRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+
+# the extended firmware's preset settings (Source/Assimil8or/Extended)
+juce_add_console_app(A8ManagerExtendedTests PRODUCT_NAME "A8Manager Extended Tests")
+juce_generate_juce_header(A8ManagerExtendedTests)
+target_sources(A8ManagerExtendedTests PRIVATE
+    ExtendedTests.cpp
+    ../Source/Assimil8or/Extended/ExtendedFirmware.cpp
+    ../Source/Assimil8or/Extended/ExtendedSettings.cpp
+    ../Source/Assimil8or/FileTypeHelpers.cpp
+    ../Source/Assimil8or/Preset/ChannelProperties.cpp
+    ../Source/Assimil8or/Preset/ParameterPresetListProperties.cpp
+    ../Source/Assimil8or/Preset/ParameterPresetsSingleton.cpp
+    ../Source/Assimil8or/Preset/PresetHelpers.cpp
+    ../Source/Assimil8or/Preset/PresetProperties.cpp
+    ../Source/Assimil8or/Preset/ZoneProperties.cpp
+    ../submodules/oolib/oolib/ValueTree/ValueTreeHelpers.cpp)
+target_include_directories(A8ManagerExtendedTests PRIVATE
+    ../Source
+    ${OOLIB_INCLUDE_DIR})
+target_compile_features(A8ManagerExtendedTests PRIVATE cxx_std_17)
+target_compile_definitions(A8ManagerExtendedTests PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STRICT_REFCOUNTEDPOINTER=1
+    DONT_SET_USING_JUCE_NAMESPACE=1
+    A8_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test_data")
+target_link_libraries(A8ManagerExtendedTests PRIVATE
+    A8ManagerBinaryData
+    juce::juce_data_structures
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+
+add_test(NAME ExtendedFrequencies COMMAND A8ManagerExtendedTests --frequencies)
+add_test(NAME ExtendedRead COMMAND A8ManagerExtendedTests --read)
+add_test(NAME ExtendedFormats COMMAND A8ManagerExtendedTests --formats)
+add_test(NAME ExtendedEdits COMMAND A8ManagerExtendedTests --edits)
+add_test(NAME ExtendedMoves COMMAND A8ManagerExtendedTests --moves)
+add_test(NAME ExtendedMix COMMAND A8ManagerExtendedTests --mix)
+add_test(NAME ExtendedDetect COMMAND A8ManagerExtendedTests --detect)
+set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedMix ExtendedDetect PROPERTIES TIMEOUT 60)
 
 # a8cli tests, when the command line tool is being built too
 if(A8MANAGER_BUILD_CLI)
@@ -62,6 +104,7 @@ if(A8MANAGER_BUILD_CLI)
     add_test(NAME CliRoundTripRealPresets COMMAND A8CliTests --round-trip-real)
     add_test(NAME CliPresetEdit COMMAND A8CliTests --preset-edit)
     add_test(NAME CliPresetFiles COMMAND A8CliTests --preset-files)
+    add_test(NAME CliExtended COMMAND A8CliTests --extended)
     add_test(NAME CliSamples COMMAND A8CliTests --samples)
     add_test(NAME CliZones COMMAND A8CliTests --zones)
     add_test(NAME CliArchives COMMAND A8CliTests --archives)
@@ -75,5 +118,5 @@ if(A8MANAGER_BUILD_CLI)
     set_tests_properties(CliSmokeJson PROPERTIES PASS_REGULAR_EXPRESSION "\"schemaVersion\": 1")
     add_test(NAME CliSmokeNotFound COMMAND a8cli preset show "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/prst999.yml")
     set_tests_properties(CliSmokeNotFound PROPERTIES WILL_FAIL TRUE)
-    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
+    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliExtended CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
 endif()

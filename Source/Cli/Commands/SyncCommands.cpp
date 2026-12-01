@@ -1,6 +1,7 @@
 #include "SyncCommands.h"
 #include "DirectoryScan.h"
 #include "FileOps.h"
+#include "Assimil8or/FileTypeHelpers.h"
 
 namespace Cli
 {
@@ -40,6 +41,14 @@ namespace Cli
                 Listing listing;
                 listRecursively (root, root, listing);
                 return listing;
+            }
+
+            // the module's software and preferences, and the extended firmware's extension, at the root of the card. a
+            // local folder rarely has them, and the card does not start without them, so they are never extra files
+            bool isCardSystemFile (juce::File card, juce::File file)
+            {
+                return file.getParentDirectory () == card &&
+                       (FileTypeHelpers::isSoftwareFile (file) || FileTypeHelpers::isPreferencesFile (file) || FileTypeHelpers::isFirmwareExtensionFile (file));
             }
 
             juce::var toVarList (const juce::StringArray& strings)
@@ -102,7 +111,7 @@ namespace Cli
                     }
                 }
                 for (const auto& [key, destinationFile] : destinationListing.files)
-                    if (sourceListing.files.count (key) == 0)
+                    if (sourceListing.files.count (key) == 0 && ! isCardSystemFile (args.destination, destinationFile))
                         plan.extraFiles.add (destinationFile.getRelativePathFrom (args.destination));
                 for (const auto& [key, destinationFolder] : destinationListing.folders)
                     if (sourceListing.folders.count (key) == 0)

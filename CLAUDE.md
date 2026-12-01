@@ -43,12 +43,13 @@ UI-free. Both the application and `a8cli` use it.
 
 | Area | Files |
 |---|---|
-| Presets | `Assimil8orPreset` parses and writes `prstNNN.yml`. `getFileContents` gives the exact text `write` writes. |
+| Presets | `Assimil8orPreset` parses and writes `prstNNN.yml`. `getFileContents` gives the exact text `write` writes. Unknown lines at the end of a preset (extended firmware settings) are kept in the preset's `extraLines` property and written back after the stock lines. |
 | Preset model | `Preset/{Preset,Channel,Zone}Properties` are ValueTree wrappers. `Preset/Data/{Default,Min,Max}Preset.xml` hold the defaults and ranges, read through `ParameterPresetsSingleton`. `PresetHelpers` holds the name rules. |
 | Editing | `Editor/EditManager` assigns samples, holds the zone tools, the minimum voltage rules, balance, and channel cloning. `Editor/SampleManager` provides sample metadata. Both moved out of `Source/GUI`. |
 | Audio | `Audio/AudioManager`: `stageSampleForPreset` copies or converts samples into a preset folder, plus split stereo, mix to mono, and readers. |
 | Validation | `Assimil8orValidator` is the threaded validator used by the application. `Validator/ValidatorChecks` holds the actual checks, and runs on any thread. `Fixer/FixerHelpers` works out the automatic rename. |
 | Other | `MidiSetup/MidiSetupFile` (`midi1.yml` to `midi9.yml`), `PresetArchive` (zip export and import), `FileTypeHelpers` (file names, valid characters). |
+| Extended firmware | `Extended/ExtendedSettings` reads and writes the extended firmware's (Tallent Edition) settings from a preset's `extraLines`, in its order and with its limits. `Extended/ExtendedFirmware` holds its ranges, defaults, and frequency steps. See `docs/ExtendedFirmware.md`. |
 
 ### 2. Command layer: `Source/Cli/Commands/`
 
@@ -57,6 +58,7 @@ Each command is a plain function taking an args struct and returning a `CommandR
 | File | Contents |
 |---|---|
 | `ParameterSchema` | Every parameter: type, labels, getter and setter through the wrappers. Ranges and defaults come from the XML presets. |
+| `ExtendedParameters` | The extended firmware's settings as parameters (`isExtended`), with their own ranges, read and written through `ExtendedSettings`. `--firmware auto\|stock\|extended` decides where they can be set. |
 | `PresetPath`, `ParameterValues` | Paths such as `channel.3.zone.2.Sample`, and value checking. |
 | `PresetEdits` | The write pipeline: edit a copy, render with `Assimil8orPreset::getFileContents`, parse it back, diff, refuse lost values, and write only if something changed. Also `writePresetFile` and `saveEditedPreset`. |
 | `EditSession` | Sets up AppProperties, the edit preset, AudioManager, EditManager, and SampleManager the way `Main.cpp` does, without a UI. |
@@ -129,4 +131,4 @@ For agents:
 - Exporting a zip over an existing file appends to it, and importing a zip overwrites samples already in the folder.
 - On macOS, the folder listing (JUCE through NSFileManager) hides `._` files, so the validator never reports them. Files the application writes to a card get `._` files.
 
-Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets.
+Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets. Saving also dropped the lines the extended firmware (Tallent Edition) appends to presets; they are now kept.

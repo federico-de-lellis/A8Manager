@@ -14,6 +14,7 @@ It uses the application's own code. Presets are read and written by `Assimil8orP
 - [MIDI setups](#midi-setups)
 - [Validating and cleaning a card](#validating-and-cleaning-a-card)
 - [Copying to the card](#copying-to-the-card)
+- [Extended firmware](#extended-firmware)
 - [Typical tasks](#typical-tasks)
 
 ## Building
@@ -48,6 +49,7 @@ To build and run its tests as well, add `-DA8MANAGER_BUILD_TESTS=ON`, then run `
 | `--dry-run` | Do everything except change files, and report what would change, with a text diff of each preset. |
 | `--verbose` | More detail: text diffs, parameter descriptions, log lines. |
 | `--quiet` | Print only warnings and errors. |
+| `--firmware auto\|stock\|extended` | Whether presets are for the extended firmware (Tallent Edition). `auto`, the default, treats a preset as one for it when it has its settings, or when its card has the firmware's `ext-*.bin`. See [Extended firmware](#extended-firmware). |
 
 ### Exit codes
 
@@ -114,6 +116,7 @@ The error codes are `INTERNAL`, `USAGE`, `NOT_FOUND`, `INVALID_VALUE`, `VALUE_OU
 - **Values that can not be saved.** Before writing, the new file is read back. If values you did not change would change, the write is refused unless `--allow-data-loss` is given, and the values are listed. Values the writer rounds, such as Level -6.37 saved as -6.4, are reported as warnings.
 - **Unchanged files.** A command that changes nothing leaves the file's bytes as they were.
 - **Unreadable lines.** A preset with lines that can not be read is not rewritten unless `--allow-parse-errors` is given.
+- **Extra lines.** Lines at the end of a preset that are not stock parameters, such as the settings the extended firmware (Tallent Edition) saves, are not parse errors. They are kept as they are, and written back after the stock lines. A change to them counts as a value that can not be saved.
 - **Preset numbers.** The number inside a preset file always follows its file name, also after a copy, move, or swap.
 - **macOS `._` files.** Every file macOS creates gets an attribute, which a FAT card can only keep in a `._` file next to it. When `a8cli` writes a file or folder on a FAT or exFAT volume, it removes that `._` file. Nowhere else is anything removed.
 
@@ -123,6 +126,7 @@ The error codes are `INTERNAL`, `USAGE`, `NOT_FOUND`, `INVALID_VALUE`, `VALUE_OU
 
 Every preset, channel, and zone parameter, with:
 - its type;
+- `firmware`: `stock`, or `extended` for the settings of the [extended firmware](#extended-firmware);
 - its default and its range, which come from the application's Default, Min, and Max presets;
 - its value labels and allowed CV inputs;
 - its description from the application's tool tips.
@@ -159,11 +163,11 @@ Names ignore upper and lower case.
 
 ### `preset list <folder>`
 
-The presets in a folder, with how many channels, zones, and samples each one uses. It warns about numbers outside 1-199, and about files whose preset number does not match their name.
+The presets in a folder, with how many channels, zones, and samples each one uses, and how many extra lines each one keeps. It warns about numbers outside 1-199, and about files whose preset number does not match their name.
 
 ### `preset show <preset-file> [--all] [--channel N]`
 
-A preset's settings. Like the preset file, it lists only values that differ from the defaults, and only channels and zones that are used, unless `--all` is given. It warns about values A8Manager could not save as they are.
+A preset's settings. Like the preset file, it lists only values that differ from the defaults, and only channels and zones that are used, unless `--all` is given. It warns about values A8Manager could not save as they are. The extra lines the preset keeps from the end of its file are listed as they are, in `extraLines`.
 
 ```sh
 a8cli preset show Drums/prst001.yml --channel 2
@@ -222,7 +226,7 @@ Moves the preset file to the Trash.
 
 ### `preset diff <preset-file> <preset-file>`
 
-Lists every parameter that differs between two presets.
+Lists every parameter that differs between two presets. When their extra lines differ, the path `extraLines` is listed too.
 
 ### `preset export <preset-file> <archive.zip> [--overwrite]`
 
@@ -288,6 +292,8 @@ These are the channel editor's zone and channel tools, with the same limits as i
 | `zone balance <preset> <channel> <5v\|10v\|kbd\|maj>` | Spreads the minimum voltages: evenly over 0 to 5V or -5 to 5V, in semitones from 0.04V (`kbd`), or on a major scale (`maj`). |
 | `channel copy <preset> <channel> <to\|all> [...] [--what settings\|zones\|all\|minvoltages]` | Copies a channel's settings (the default), its zones, both, or its zones' minimum voltages to other channels. |
 
+[Extended firmware](#extended-firmware) settings move with them, as on the module. A zone's own EQ and filter, and its Time Lock beats, move with the zone, and are removed with it. `channel copy` copies the channel's EQ, filter, grain, Time Lock, and mix effects settings (its compressor, sends, send point, and send CV routes) with its settings, except Grain On, which stays as it is, and its zones' with its zones.
+
 ## Building presets from samples
 
 ### `kit build <folder> <sample-folder|file> [...] [--layout channels|zones] [--first-channel N] [--number N] [--name NAME] [--one-shot]`
@@ -344,7 +350,7 @@ a8cli midi set MyCard/Drums 1 mode Multi basicChannel 10 colACC "<= Velocity" in
 Checks a card, or a copy of one, with the application's validator checks:
 - names that are too long, or use characters the module does not accept;
 - preset numbers;
-- lines that can not be read;
+- lines that can not be read (extra lines at the end of a preset are kept, and are not errors);
 - missing samples;
 - sample formats;
 - memory use.
@@ -373,7 +379,7 @@ Copies a local folder, kept as a mirror of the card, to the card.
 2. Asks for confirmation. When not run in a terminal, `--yes` is required, and without it the command is refused (exit 6). Use `--dry-run` to see the summary first.
 3. Copies the card's current contents to a new dated folder, `~/A8Manager Backups/<card>-<date>-<time>`, or under `--backup-dir`. Nothing on the card changes if the backup fails.
 4. Copies new and changed files through a temporary file on the card, and checks their sizes. No `._` files are left behind.
-5. Leaves files that are only on the card, unless `--delete` is given. Those are in the backup.
+5. Leaves files that are only on the card, unless `--delete` is given. Those are in the backup. The module's `app` and `prefs.yml`, and the extended firmware's `ext-*.bin`, at the root of the card, are never removed.
 6. `--clean-macos` and `--no-index` tidy the card afterwards.
 
 The card must be under `/Volumes` unless `--allow-any-dest` is given. The two folders must not contain each other.
@@ -381,6 +387,36 @@ The card must be under `/Volumes` unless `--allow-any-dest` is given. The two fo
 ```sh
 a8cli sync ~/Assimil8or/Card "/Volumes/NO NAME" --dry-run
 a8cli sync ~/Assimil8or/Card "/Volumes/NO NAME" --yes --no-index
+```
+
+## Extended firmware
+
+The [extended firmware](https://github.com/brandon-tallent/assimil8or-extended-firmware) (Tallent Edition) adds an EQ, a multimode filter, grain mode, Time Lock, and mix effects to the Assimil8or. It saves their settings as lines at the end of the preset file, which stock firmware ignores. [ExtendedFirmware.md](ExtendedFirmware.md) describes the lines.
+
+A8Manager and `a8cli` keep these lines when they save a preset, for either firmware. `a8cli` also reads and edits them as parameters, in the units the module shows. `params list` lists them with `"firmware": "extended"`.
+
+| Scope | Parameters |
+|---|---|
+| channel and zone | `EqOn`, `EqHpf` (Hz, 0 for off), `EqLowFreq`, `EqLowGain`, `EqLowQ`, the same for `Mid` and `High` (Hz, dB, Q 0 to 41), the CV routes `EqLowFreqCv` to `EqHpfCv`; `FilterType`, `FilterCutoff` (Hz), `FilterResonance`, `FilterExtra`, the CV routes `FilterCutoffCv` to `FilterTypeCv`, `FilterRightOffset` (cents) |
+| zone | `EqOwn` and `FilterOwn`: the zone has an EQ or a filter of its own. Without it, the zone's Eq and Filter values are not saved. `TimeLockBeats` (0 for Auto) |
+| channel | `GrainOn`, `GrainSize` (ms), `GrainOverlap`, `GrainSpray`, `GrainDetune`, `GrainOctave`, `GrainReverse`, `GrainPan`, `GrainShape`, `GrainScan`, `GrainSlide`, `GrainSkew`, and their CV routes `GrainSizeCv` to `GrainPanCv`; `TimeLockOn`, `TimeLockTempo`, `TimeLockSpeed` (%), `TimeLockClockInput`, `TimeLockClockPulses` |
+| channel (mix effects) | the channel's compressor: `CompRatio`, `CompThreshold` (dB below full scale), `CompAttack`, `CompRelease`, `CompDrive` (%), `CompGain` (dB), `CompMix` (%), `CompSidechain`; `ReverbSend`, `DelaySend` (%), `SendPoint` (Post or Pre), and the CV routes `ReverbSendCv`, `DelaySendCv` |
+| preset (mix effects) | the mix outputs' compressor, `MixCompRatio` to `MixCompSidechain`; the reverb, `MixReverbAlgo`, `MixReverbDecay` (s), `MixReverbDamp`, `MixReverbLevel`, `MixChorusRate`, `MixChorusDepth`; the delay, `MixDelayTime`, `MixDelayFeedback`, `MixDelayLowCut`, `MixDelayHighCut`, `MixDelayLevel`, `MixDelayTempo`; and their CV routes, `MixReverbDecayCv` to `MixChorusDepthCv`, which can not use `0A` to `0C` |
+
+CV routes are `cvInputAndAmount` values, as stock ones: `"1A 0.5"`. An amount of 1.00 is the firmware's 100.
+
+- **Steps.** Frequencies are steps of 1/120 octave, saved as the firmware saves them: `EqLowFreq 800` is saved as 798, with a warning. Gains are steps of 0.1 dB.
+- **Limits.** Values the firmware would limit are limited when saved, with a warning. The Low and High bands allow 10 dB as a shelf (Q 0), 18 dB as a bell.
+- **Which presets.** Extended settings can be set in a preset that already has them, or that is on a card with the firmware's `ext-*.bin`. Otherwise `--firmware extended` is needed, and `--firmware stock` refuses them.
+- **Formats.** The firmware's lines have had 3 layouts. Older ones are read, and an edit writes the current one. A newer layout than A8Manager knows is kept as it is, and its settings can not be edited.
+- **Mix effects.** A preset without mix effects lines uses the firmware's defaults, and `preset show` reports them. The first mix setting writes all of them, as the module does, and the lines go away when every mix setting is back at its default.
+- **Kept as text.** Lines A8Manager does not know, and mix effects in a newer format, are kept as they are. `preset show` lists them under `otherExtraLines`, and `preset diff` compares them as text, under `extraLines`.
+
+```sh
+a8cli preset show Card/Drums/prst001.yml                          # stock and extended settings
+a8cli preset set Card/Drums/prst001.yml channel.1.EqOn On channel.1.EqLowGain 3 channel.1.FilterType "LP 24" channel.1.FilterCutoff 2000
+a8cli preset apply Card/Drums/prst001.yml --patch - <<< '{ "channel.1.zone.2.EqOwn": "On", "channel.1.zone.2.EqMidGain": -6 }'
+a8cli --firmware extended preset set prst005.yml channel.3.GrainOn On  # a preset that does not use the firmware yet
 ```
 
 ## Typical tasks

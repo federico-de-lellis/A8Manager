@@ -95,6 +95,12 @@ set(ASSIMIL8OR_AUDIO_FILES
     Source/Assimil8or/Audio/AudioSettingsProperties.cpp
     Source/Assimil8or/Audio/AudioSettingsProperties.h)
 
+set(ASSIMIL8OR_EXTENDED_FILES
+    Source/Assimil8or/Extended/ExtendedFirmware.cpp
+    Source/Assimil8or/Extended/ExtendedFirmware.h
+    Source/Assimil8or/Extended/ExtendedSettings.cpp
+    Source/Assimil8or/Extended/ExtendedSettings.h)
+
 set(ASSIMIL8OR_FIXER_FILES
     Source/Assimil8or/Fixer/FixerEntryProperties.cpp
     Source/Assimil8or/Fixer/FixerEntryProperties.h
@@ -266,6 +272,7 @@ juce_add_binary_data(A8ManagerBinaryData SOURCES ${RESOURCE_FILES})
 source_group("Source"                                     FILES ${SOURCE_FILES})
 source_group("Source/Assimil8or"                          FILES ${ASSIMIL8OR_FILES})
 source_group("Source/Assimil8or/Audio"                    FILES ${ASSIMIL8OR_AUDIO_FILES})
+source_group("Source/Assimil8or/Extended"                 FILES ${ASSIMIL8OR_EXTENDED_FILES})
 source_group("Source/Assimil8or/Fixer"                    FILES ${ASSIMIL8OR_FIXER_FILES})
 source_group("Source/Assimil8or/MidiSetup"                FILES ${ASSIMIL8OR_MIDISETUP_FILES})
 source_group("Source/Assimil8or/Preset"                   FILES ${ASSIMIL8OR_PRESET_FILES})
@@ -295,6 +302,7 @@ target_sources(A8Manager
         ${SOURCE_FILES}
         ${ASSIMIL8OR_FILES}
         ${ASSIMIL8OR_AUDIO_FILES}
+        ${ASSIMIL8OR_EXTENDED_FILES}
         ${ASSIMIL8OR_FIXER_FILES}
         ${ASSIMIL8OR_MIDISETUP_FILES}
         ${ASSIMIL8OR_PRESET_FILES}

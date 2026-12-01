@@ -4,6 +4,7 @@
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
 #include "../../../Assimil8or/PresetArchive.h"
+#include "../../../Assimil8or/Extended/ExtendedSettings.h"
 #include "../../../Assimil8or/PresetManagerProperties.h"
 #include "../../../Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "../../../Assimil8or/Preset/PresetHelpers.h"
@@ -22,6 +23,13 @@ Assimil8orEditorComponent::Assimil8orEditorComponent ()
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     titleLabel.setFont (A8Type::sectionHeader ());
     addAndMakeVisible (titleLabel);
+
+    // EXTENDED, when the preset has extended firmware settings
+    extendedLabel.setText (kExtendedText, juce::NotificationType::dontSendNotification);
+    extendedLabel.setBorderSize ({ 0, 0, 0, 0 });
+    extendedLabel.setJustificationType (juce::Justification::centredLeft);
+    extendedLabel.setFont (A8Type::statusTag ());
+    addChildComponent (extendedLabel);
 
     saveButton.onClick = [this] () { savePreset (); };
     saveButton.setTooltip ("Save the current Preset");
@@ -561,11 +569,13 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
                 editMenu.addItem ("Copy", true, false, [this, channelIndex] ()
                 {
                     copyBufferChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
+                    editManager->copyExtendedChannelSettings (channelIndex);
                     copyBufferHasData = true;
                 });
                 editMenu.addItem ("Paste", copyBufferHasData, false, [this, channelIndex] ()
                 {
                     channelProperties [static_cast<size_t> (channelIndex)].copyFrom (copyBufferChannelProperties.getValueTree ());
+                    editManager->pasteExtendedChannelSettings (channelIndex);
                 });
                 toolsMenu.addSubMenu ("Edit", editMenu, true);
             }
@@ -581,10 +591,12 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
             toolsMenu.addItem ("Default", true, false, [this, channelIndex] ()
             {
                 channelProperties [static_cast<size_t> (channelIndex)].copyFrom (defaultChannelProperties.getValueTree ());
+                editManager->resetExtendedChannelSettings (channelIndex);
             });
             toolsMenu.addItem ("Revert", true, false, [this, channelIndex] ()
             {
                 channelProperties [static_cast<size_t> (channelIndex)].copyFrom (unEditedPresetProperties.getValueTree ());
+                editManager->revertExtendedChannelSettings (channelIndex, unEditedPresetProperties.getValueTree ());
             });
             toolsMenu.showMenuAsync ({});
         };
@@ -674,6 +686,7 @@ void Assimil8orEditorComponent::applyExplicitColours ()
 {
     titleLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::accentText));
     midiSetupLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::accentText));
+    extendedLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::accentText));
     // the preset wide controls along the bottom are named as the channel and zone parameters are
     data2AsCvLabel.setColour (juce::Label::ColourIds::textColourId, findColour (A8Colours::textDim));
     // XFADE heads the four groups after it, so it is set as a section header is
@@ -725,15 +738,8 @@ void Assimil8orEditorComponent::explodeChannel (int channelIndex, int explodeCou
     // clone channelIndex into explodeCount-1 subsequent channels
     for (auto destinationChannelIndex { channelIndex + 1 }; destinationChannelIndex < channelIndex + explodeCount; ++destinationChannelIndex)
     {
-        auto& destChannelProperties { channelProperties [static_cast<size_t> (destinationChannelIndex)] };
-        destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
-
-        channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-        {
-            ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-            destZoneProperties.copyFrom (zonePropertiesVT, false);
-            return true;
-        });
+        editManager->cloneChannelSettings (channelIndex, destinationChannelIndex);
+        editManager->cloneChannelZones (channelIndex, destinationChannelIndex);
     }
     // set sample/loop points for channelIndex and explodeCount-1 subsequent channels to sequential slice size pieces
     SampleManagerProperties sampleManagerProperties (runtimeRootProperties.getValueTree (), SampleManagerProperties::WrapperType::client, SampleManagerProperties::EnableCallbacks::no);
@@ -978,6 +984,8 @@ void Assimil8orEditorComponent::resized ()
     placeLeft (midiSetupLabel, A8Paint::textWidth (A8Type::sectionHeader (), midiSetupLabel.getText ()) + 2, headerRow.getHeight ());
     placeLeft (midiSetupComboBox, 50, kFieldHeight);
     unsavedEditsBounds = headerRow.removeFromLeft (static_cast<int> (StatusLed::kDiameter) + 6 + A8Paint::textWidth (A8Type::statusTag (), kUnsavedEditsText) + 2);
+    headerRow.removeFromLeft (kGap);
+    placeLeft (extendedLabel, A8Paint::textWidth (A8Type::statusTag (), kExtendedText) + 2, kFieldHeight);
 
     const auto saveWidth { saveButton.getIdealWidth () };
     saveButton.setBounds (headerRow.removeFromRight (saveWidth).withSizeKeepingCentre (saveWidth, ActionButton::kNormalHeight));
@@ -1089,8 +1097,31 @@ void Assimil8orEditorComponent::xfadeWidthUiChanged (int group, double width)
     }
 }
 
+void Assimil8orEditorComponent::updateExtendedLabel ()
+{
+    const auto extraLines { presetProperties.getExtraLines () };
+    if (extraLines == shownExtraLines)
+        return;
+    shownExtraLines = extraLines;
+    extendedLabel.setVisible (extraLines.isNotEmpty ());
+    if (extraLines.isEmpty ())
+        return;
+
+    // A8Manager keeps the lines when it saves, but does not edit them (a8cli does)
+    const auto extendedSettings { ExtendedSettings::fromText (extraLines) };
+    const juce::String keptText { "A8Manager keeps them when it saves the preset. a8cli can edit them." };
+    if (! extendedSettings.canEdit ())
+        extendedLabel.setTooltip ("Extended firmware settings, in a newer format than A8Manager knows. " + keptText);
+    else if (const auto summary { extendedSettings.getSummary () }; summary.isNotEmpty ())
+        extendedLabel.setTooltip ("Extended firmware (Tallent Edition) settings: " + summary + ". " + keptText);
+    else
+        extendedLabel.setTooltip ("Lines at the end of the preset file that the stock firmware does not use. A8Manager keeps them when it saves the preset.");
+}
+
 void Assimil8orEditorComponent::timerCallback ()
 {
+    updateExtendedLabel ();
+
     // check if data has changed
     const auto hasUnsavedEdits { ! PresetHelpers::areEntirePresetsEqual (unEditedPresetProperties.getValueTree (), presetProperties.getValueTree ()) };
     saveButton.setEnabled (hasUnsavedEdits);
