@@ -53,6 +53,12 @@ namespace Cli
                         if (parameterInfo.scope == ParameterScope::zone)
                             compare (parameterInfo, channelIndex, zoneIndex);
             }
+
+            // the lines kept from the end of the file (ie. extended firmware settings), compared as text
+            const auto oldExtraLines { PresetProperties (oldPresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no).getExtraLines () };
+            const auto newExtraLines { PresetProperties (newPresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no).getExtraLines () };
+            if (oldExtraLines != newExtraLines)
+                fieldChanges.push_back ({ PresetEdits::kExtraLinesPath, oldExtraLines, newExtraLines });
             return fieldChanges;
         }
 

@@ -125,7 +125,8 @@ namespace Cli
                                             .set ("channels", numChannels)
                                             .set ("zones", numZones)
                                             .set ("samples", sampleList.size ())
-                                            .set ("parseErrors", loadedPreset.parseErrorsVT.getNumChildren ()));
+                                            .set ("parseErrors", loadedPreset.parseErrorsVT.getNumChildren ())
+                                            .set ("extraLines", juce::StringArray::fromLines (presetProperties.getExtraLines ()).size ()));
             }
 
             auto result { CommandResult::success (commandName, VarObject ().set ("folder", args.folder.getFullPathName ()).set ("presets", presetList)) };
@@ -152,6 +153,7 @@ namespace Cli
                       .set ("id", presetProperties.getId ())
                       .set ("parseErrors", PresetFiles::getParseErrorList (loadedPreset))
                       .set ("parameters", presetData ["parameters"])
+                      .set ("extraLines", juce::var (juce::StringArray::fromLines (presetProperties.getExtraLines ())))
                       .set ("channels", presetData ["channels"]);
 
             auto result { CommandResult::success (commandName, resultData) };

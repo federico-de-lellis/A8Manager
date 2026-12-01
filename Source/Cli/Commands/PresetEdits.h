@@ -24,7 +24,10 @@ namespace Cli
 
     namespace PresetEdits
     {
-        // every parameter whose value differs between two presets, as paths (ie. channel.3.Pitch)
+        // the path of the lines a preset keeps from the end of its file (ie. extended firmware settings)
+        const juce::String kExtraLinesPath { "extraLines" };
+
+        // every parameter whose value differs between two presets, as paths (ie. channel.3.Pitch), and the extra lines
         // with a tolerance, numbers that differ by less than it (relative to their size) count as the same
         std::vector<FieldChange> diffPresets (juce::ValueTree oldPresetVT, juce::ValueTree newPresetVT, double tolerance = 0.0);
         // a line based diff, '- ' for removed lines, '+ ' for added ones, with one line of context

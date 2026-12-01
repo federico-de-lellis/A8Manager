@@ -114,6 +114,7 @@ The error codes are `INTERNAL`, `USAGE`, `NOT_FOUND`, `INVALID_VALUE`, `VALUE_OU
 - **Values that can not be saved.** Before writing, the new file is read back. If values you did not change would change, the write is refused unless `--allow-data-loss` is given, and the values are listed. Values the writer rounds, such as Level -6.37 saved as -6.4, are reported as warnings.
 - **Unchanged files.** A command that changes nothing leaves the file's bytes as they were.
 - **Unreadable lines.** A preset with lines that can not be read is not rewritten unless `--allow-parse-errors` is given.
+- **Extra lines.** Lines at the end of a preset that are not stock parameters, such as the settings the extended firmware (Tallent Edition) saves, are not parse errors. They are kept as they are, and written back after the stock lines. A change to them counts as a value that can not be saved.
 - **Preset numbers.** The number inside a preset file always follows its file name, also after a copy, move, or swap.
 - **macOS `._` files.** Every file macOS creates gets an attribute, which a FAT card can only keep in a `._` file next to it. When `a8cli` writes a file or folder on a FAT or exFAT volume, it removes that `._` file. Nowhere else is anything removed.
 
@@ -159,11 +160,11 @@ Names ignore upper and lower case.
 
 ### `preset list <folder>`
 
-The presets in a folder, with how many channels, zones, and samples each one uses. It warns about numbers outside 1-199, and about files whose preset number does not match their name.
+The presets in a folder, with how many channels, zones, and samples each one uses, and how many extra lines each one keeps. It warns about numbers outside 1-199, and about files whose preset number does not match their name.
 
 ### `preset show <preset-file> [--all] [--channel N]`
 
-A preset's settings. Like the preset file, it lists only values that differ from the defaults, and only channels and zones that are used, unless `--all` is given. It warns about values A8Manager could not save as they are.
+A preset's settings. Like the preset file, it lists only values that differ from the defaults, and only channels and zones that are used, unless `--all` is given. It warns about values A8Manager could not save as they are. The extra lines the preset keeps from the end of its file are listed as they are, in `extraLines`.
 
 ```sh
 a8cli preset show Drums/prst001.yml --channel 2
@@ -222,7 +223,7 @@ Moves the preset file to the Trash.
 
 ### `preset diff <preset-file> <preset-file>`
 
-Lists every parameter that differs between two presets.
+Lists every parameter that differs between two presets. When their extra lines differ, the path `extraLines` is listed too.
 
 ### `preset export <preset-file> <archive.zip> [--overwrite]`
 
@@ -344,7 +345,7 @@ a8cli midi set MyCard/Drums 1 mode Multi basicChannel 10 colACC "<= Velocity" in
 Checks a card, or a copy of one, with the application's validator checks:
 - names that are too long, or use characters the module does not accept;
 - preset numbers;
-- lines that can not be read;
+- lines that can not be read (extra lines at the end of a preset are kept, and are not errors);
 - missing samples;
 - sample formats;
 - memory use.
@@ -373,7 +374,7 @@ Copies a local folder, kept as a mirror of the card, to the card.
 2. Asks for confirmation. When not run in a terminal, `--yes` is required, and without it the command is refused (exit 6). Use `--dry-run` to see the summary first.
 3. Copies the card's current contents to a new dated folder, `~/A8Manager Backups/<card>-<date>-<time>`, or under `--backup-dir`. Nothing on the card changes if the backup fails.
 4. Copies new and changed files through a temporary file on the card, and checks their sizes. No `._` files are left behind.
-5. Leaves files that are only on the card, unless `--delete` is given. Those are in the backup.
+5. Leaves files that are only on the card, unless `--delete` is given. Those are in the backup. The module's `app` and `prefs.yml`, and the extended firmware's `ext-*.bin`, at the root of the card, are never removed.
 6. `--clean-macos` and `--no-index` tidy the card afterwards.
 
 The card must be under `/Volumes` unless `--allow-any-dest` is given. The two folders must not contain each other.

@@ -575,6 +575,39 @@ namespace
         require (Cli::PresetCommands::rename ({ presetFile, "Renamed", writeOptions (false, true) }).isOk (), "--allow-parse-errors should allow the change");
     }
 
+    void testExtraLinesAreKept ()
+    {
+        // an extended firmware appends its settings to the preset file. they are not parse errors, an edit keeps them, and
+        // they are shown and compared as lines of text
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("ExtendedFirmware/prst001.yml") };
+        const auto originalText { readFile (presetFile) };
+        const auto extraLinesText { originalText.fromFirstOccurrenceOf ("  ExtrasFormat : 3", true, false).trimEnd () };
+        const auto numExtraLines { juce::StringArray::fromLines (extraLinesText).size () };
+
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = presetFile;
+        const auto shown { Cli::PresetCommands::show (showArgs) };
+        require (shown.isOk () && shown.data ["parseErrors"].getArray ()->isEmpty (), "extra lines should not be parse errors");
+        require (shown.data ["extraLines"].getArray ()->size () == numExtraLines && shown.data ["extraLines"][0].toString () == "ExtrasFormat : 3",
+                 "preset show should list the extra lines");
+        const auto listed { Cli::PresetCommands::list ({ presetFile.getParentDirectory () }) };
+        require (listed.isOk () && static_cast<int> (listed.data ["presets"][0]["extraLines"]) == numExtraLines, "preset list should count the extra lines");
+
+        const auto dryRun { Cli::PresetCommands::set ({ presetFile, { { "Name", "Renamed" } }, writeOptions (true) }) };
+        require (dryRun.isOk () && dryRun.changes.size () == 1 && dryRun.changes [0].fields.size () == 1 && readFile (presetFile) == originalText,
+                 "a dry run should report only the name, and change nothing");
+        const auto renamed { Cli::PresetCommands::set ({ presetFile, { { "Name", "Renamed" } }, writeOptions () }) };
+        require (renamed.isOk (), "a preset with extra lines should be edited without --allow-parse-errors: " + renamed.errorMessage);
+        require (readFile (presetFile) == originalText.replace ("Name : Ext Full", "Name : Renamed").trimEnd (), "the edit should change the name and keep every extra line");
+
+        const auto compared { Cli::PresetCommands::diff ({ presetFile, fixture.data.getChildFile ("ExtendedFirmware/prst002.yml") }) };
+        auto extraLinesDiffer { false };
+        for (const auto& difference : *compared.data ["differences"].getArray ())
+            extraLinesDiffer = extraLinesDiffer || difference ["path"].toString () == Cli::PresetEdits::kExtraLinesPath;
+        require (compared.isOk () && extraLinesDiffer, "preset diff should compare the extra lines");
+    }
+
     ////////////////////////////////////////////////////////////////////
     // preset files
     ////////////////////////////////////////////////////////////////////
@@ -1185,6 +1218,10 @@ namespace
         const auto backups { fixture.root.getChildFile ("backups") };
         require (card.getChildFile ("Old/old.wav").create ().wasOk () && card.getChildFile ("Kit").createDirectory ().wasOk () &&
                  card.getChildFile ("Kit/2.wav").replaceWithText ("an old version"), "could not set up the card");
+        // the module's own files, and the extended firmware's extension, which the local folder does not have
+        const juce::StringArray cardSystemFiles { "app", "prefs.yml", "ext-0123456789abcdef.bin" };
+        for (const auto& cardSystemFile : cardSystemFiles)
+            require (card.getChildFile (cardSystemFile).replaceWithText ("x"), "could not write " + cardSystemFile);
 
         Cli::SyncCommands::SyncArgs syncArgs;
         syncArgs.source = local;
@@ -1214,6 +1251,8 @@ namespace
         syncArgs.deleteExtra = true;
         const auto deleted { Cli::SyncCommands::sync (syncArgs) };
         require (deleted.isOk () && ! card.getChildFile ("Old").exists (), "deleteExtra should remove the extra file and its folder");
+        for (const auto& cardSystemFile : cardSystemFiles)
+            require (card.getChildFile (cardSystemFile).existsAsFile (), "deleteExtra should never remove the card's " + cardSystemFile);
 
         syncArgs.destination = local.getChildFile ("Kit");
         require (Cli::SyncCommands::sync (syncArgs).errorCode == Cli::ErrorCode::refused, "a destination inside the source should be refused");
@@ -1433,6 +1472,7 @@ int main (int argc, char** argv)
                                        { "set reports how values are saved", testSetReportsHowValuesAreSaved },
                                        { "reset and apply", testResetAndApply },
                                        { "files with parse errors are protected", testParseErrorsAreProtected },
+                                       { "extra lines are kept", testExtraLinesAreKept },
                                        { "values that can not be saved are protected", testValuesThatCanNotBeSavedAreProtected },
                                        { "front end editing", testFrontEndEditing } });
         else if (selection == "--preset-files")

@@ -86,6 +86,8 @@ namespace Cli
                                     juce::String (static_cast<int> (preset ["samples"])) + " samples" };
                 if (const auto numParseErrors { static_cast<int> (preset ["parseErrors"]) }; numParseErrors > 0)
                     line += ", " + juce::String (numParseErrors) + " parse errors";
+                if (const auto numExtraLines { static_cast<int> (preset ["extraLines"]) }; numExtraLines > 0)
+                    line += ", " + juce::String (numExtraLines) + " extra lines";
                 writeLine (out, line);
             }
         }
@@ -106,6 +108,12 @@ namespace Cli
                     writeLine (out, "  Zone " + zone ["zone"].toString () + ":");
                     printParameters (out, ParameterScope::zone, zone ["parameters"], 2);
                 }
+            }
+            if (const auto& extraLines { *data ["extraLines"].getArray () }; ! extraLines.isEmpty ())
+            {
+                writeLine (out, "Extra lines (kept as they are):");
+                for (const auto& extraLine : extraLines)
+                    writeLine (out, "  " + extraLine.toString ());
             }
         }
 
