@@ -75,6 +75,11 @@ void ExtendedPage::setColumnVisible (int columnIndex, bool isVisible)
             row.control->setVisible (isVisible);
 }
 
+void ExtendedPage::updateLayout ()
+{
+    resized ();
+}
+
 int ExtendedPage::getPreferredHeight () const
 {
     auto height { 0 };
@@ -110,9 +115,10 @@ void ExtendedPage::resized ()
                 yOffset += kGapHeight;
                 continue;
             }
-            // a control that is not shown (ie. Spread, for a filter type without it) keeps its place
+            // a control that is not shown (ie. Speed, for a Time Lock tempo without it) takes no room
             row.control->setBounds (xOffset, yOffset, ExtendedControl::kWidth, kParameterLineHeight);
-            yOffset += kParameterLineHeight + kInterControlYOffset;
+            if (row.control->isVisible ())
+                yOffset += kParameterLineHeight + kInterControlYOffset;
         }
         xOffset += ExtendedControl::kWidth + kColumnGap;
     }

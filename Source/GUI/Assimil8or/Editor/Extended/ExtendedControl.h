@@ -21,7 +21,12 @@ public:
     // the value at channelIndex and zoneIndex in settings. dimmed shows it in grey, ie. a zone's EQ that follows its channel's
     void refresh (const ExtendedSettings& settings, int channelIndex, int zoneIndex, bool dimmed);
 
+    // a list item that can not be chosen, ie. Time Lock's Channel 1 tempo on channel 1
+    void setListItemEnabled (int itemIndex, bool isEnabled);
+
     std::function<void (const juce::var& value)> onValueChosen;
+    // the value shown for a value, when the module shows it as another (ie. Channel 1's tempo on channel 1 is its Own)
+    std::function<juce::var (const juce::var& value)> adjustShownValue;
     // the value as loaded, for Revert
     std::function<juce::var ()> getRevertValue;
 
@@ -50,6 +55,8 @@ private:
     bool isList () const;
     bool isCvRoute () const;
     double getPosition (const juce::var& value) const;
+    double getMinimumPosition () const;
+    double getMaximumPosition () const;
     juce::var getValue (double position) const;
     juce::var getShownValue () const;
     void chooseValue (const juce::var& value);

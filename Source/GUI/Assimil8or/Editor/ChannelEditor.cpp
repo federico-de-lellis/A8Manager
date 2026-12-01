@@ -181,6 +181,7 @@ void ChannelEditor::visibilityChanged ()
     if (isVisible ())
     {
         configAudioPlayer ();
+        extendedPanel.refreshIfNeeded ();
         // switched to with the waveform expanded: nothing under it may keep the focus
         if (expandedWaveformPanel.isShowing ())
             expandedWaveformPanel.waveformDisplay.grabKeyboardFocus ();

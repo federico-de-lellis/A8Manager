@@ -31,11 +31,11 @@ ExtendedControl::ExtendedControl (const ExtendedParameterList::Parameter& parame
 
     if (isNumber ())
     {
-        numberEditor.getMinValueCallback = [this] () { return getPosition (editParameter->minimum); };
-        numberEditor.getMaxValueCallback = [this] () { return getPosition (editParameter->maximum); };
+        numberEditor.getMinValueCallback = [this] () { return getMinimumPosition (); };
+        numberEditor.getMaxValueCallback = [this] () { return getMaximumPosition (); };
         numberEditor.toStringCallback = [this] (double position) { return ExtendedParameterList::getText (*shownParameter, getValue (position), shownSettings); };
         numberEditor.updateDataCallback = [this] (double position) { chooseValue (getValue (position)); };
-        numberEditor.getIncrementCallback = [this] () { return editParameter->isFrequency ? 1.0 : editParameter->step; };
+        numberEditor.getIncrementCallback = [this] () { return editParameter->isFrequency || ! editParameter->valueSteps.isEmpty () ? 1.0 : editParameter->step; };
         numberEditor.onDragCallback = [this] (double positionDelta) { numberEditor.setValue (shownPosition + positionDelta); };
         numberEditor.onPopupMenuCallback = [this] () { showEditMenu (); };
         // a value is typed as the module shows it, ie. 1.2k, or Shelf
@@ -44,8 +44,8 @@ ExtendedControl::ExtendedControl (const ExtendedParameterList::Parameter& parame
         numberEditor.onTextChange = [this] ()
         {
             const auto typedValue { ExtendedParameterList::getValueFromText (*editParameter, numberEditor.getText (), shownSettings) };
-            const auto isInRange { typedValue.has_value () && getPosition (typedValue.value ()) >= getPosition (editParameter->minimum) &&
-                                   getPosition (typedValue.value ()) <= getPosition (editParameter->maximum) };
+            const auto isInRange { typedValue.has_value () && getPosition (typedValue.value ()) >= getMinimumPosition () &&
+                                   getPosition (typedValue.value ()) <= getMaximumPosition () };
             ErrorHelpers::setColorIfError (numberEditor, isInRange);
         };
         numberEditor.setJustification (juce::Justification::centred);
@@ -149,11 +149,29 @@ double ExtendedControl::getPosition (const juce::var& value) const
 {
     if (editParameter->isFrequency)
         return ExtendedFirmware::getFrequencyStep (juce::roundToInt (static_cast<double> (value) * 100.0));
+    // a value of a stepped parameter is the step it is shown as (ie. 0 PPQN is shown as 4)
+    if (const auto& valueSteps { editParameter->valueSteps }; ! valueSteps.isEmpty ())
+    {
+        const auto shownValue { ExtendedParameterList::getValueFromText (*editParameter, ExtendedParameterList::getText (*editParameter, value, shownSettings), shownSettings) };
+        return std::max (0, valueSteps.indexOf (static_cast<int> (shownValue.value_or (valueSteps.getFirst ()))));
+    }
     return static_cast<double> (value);
+}
+
+double ExtendedControl::getMinimumPosition () const
+{
+    return editParameter->valueSteps.isEmpty () ? getPosition (editParameter->minimum) : 0.0;
+}
+
+double ExtendedControl::getMaximumPosition () const
+{
+    return editParameter->valueSteps.isEmpty () ? getPosition (editParameter->maximum) : editParameter->valueSteps.size () - 1.0;
 }
 
 juce::var ExtendedControl::getValue (double position) const
 {
+    if (const auto& valueSteps { editParameter->valueSteps }; ! valueSteps.isEmpty ())
+        return valueSteps [std::clamp (juce::roundToInt (position), 0, valueSteps.size () - 1)];
     if (editParameter->isFrequency)
         return ExtendedFirmware::formatFrequencyStep (juce::roundToInt (position)).getDoubleValue ();
     if (editParameter->kind == Kind::integer)
@@ -163,7 +181,13 @@ juce::var ExtendedControl::getValue (double position) const
 
 juce::var ExtendedControl::getShownValue () const
 {
-    return shownParameter->getValue (shownSettings, shownChannelIndex, shownZoneIndex);
+    const auto value { shownParameter->getValue (shownSettings, shownChannelIndex, shownZoneIndex) };
+    return adjustShownValue != nullptr ? adjustShownValue (value) : value;
+}
+
+void ExtendedControl::setListItemEnabled (int itemIndex, bool isEnabled)
+{
+    listComboBox.setItemEnabled (itemIndex + 1, isEnabled);
 }
 
 void ExtendedControl::refresh (const ExtendedSettings& settings, int channelIndex, int zoneIndex, bool dimmed)

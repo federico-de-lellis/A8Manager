@@ -17,6 +17,9 @@ public:
     void init (juce::ValueTree presetVT, juce::ValueTree uneditedPresetVT, EditManager* theEditManager, int theChannelIndex);
     // the zone selected in the zone tabs
     void setZoneIndex (int newZoneIndex);
+    // shows the settings, if they changed while the panel was not on screen. the owner calls it when it is shown, as a
+    // component is not told when its parent is
+    void refreshIfNeeded ();
     // called when the preset's extended settings change, shown or not, ie. for the zone tabs' marks
     std::function<void ()> onSettingsChanged;
 
@@ -26,6 +29,7 @@ private:
         eqPage,
         filterPage,
         grainPage,
+        timeLockPage,
         numberOfPages
     };
 
@@ -57,6 +61,9 @@ private:
     void setupEqPage ();
     void setupFilterPage ();
     void setupGrainPage ();
+    void setupTimeLockPage ();
+    // the fields Time Lock's tempo uses, and the page dimmed while Time Lock is off, as on the module
+    void updateTimeLockPage (const ExtendedSettings& settings);
     // the filter's fourth setting is Spread or Offset, for two of its types, and a stereo pair's right side can have its own cutoff
     void updateFilterPage (const ExtendedSettings& settings);
     bool hasStereoRightChannel ();

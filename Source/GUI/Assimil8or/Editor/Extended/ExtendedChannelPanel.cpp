@@ -17,13 +17,20 @@ namespace
     const auto kFilterExtraColumn { 3 };
     const auto kFilterTypeBandStop { 9 };
     const auto kFilterTypeDualLowBand { 10 };
+
+    // Time Lock's tempo sources (ext/timelock_page.c): channel 1's, Own, Speed, MIDI clock, CV clock
+    const auto kTempoChannelOne { 0 };
+    const auto kTempoOwn { 1 };
+    const auto kTempoSpeed { 2 };
+    const auto kTempoCvClock { 4 };
+    const auto kTimeLockZoneColumn { 1 };
 }
 
 ExtendedChannelPanel::ExtendedChannelPanel ()
 {
     setOpaque (true);
 
-    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN" };
+    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN", "TIME LOCK" };
     for (auto pageIndex { 0 }; pageIndex < numberOfPages; ++pageIndex)
     {
         auto pageButton { std::make_unique<ChromeButton> (pageNames [pageIndex], ChromeButton::Size::mini) };
@@ -68,6 +75,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     setupEqPage ();
     setupFilterPage ();
     setupGrainPage ();
+    setupTimeLockPage ();
     for (auto& page : pages)
         setupControls (page);
     showPage (eqPage);
@@ -155,6 +163,41 @@ void ExtendedChannelPanel::setupGrainPage ()
     page.addControl (Scope::channel, "GrainPanCv", "CV");
 }
 
+void ExtendedChannelPanel::setupTimeLockPage ()
+{
+    auto& page { pages [timeLockPage] };
+    page.addColumn ("TIME LOCK");
+    page.addControl (Scope::channel, "TimeLockOn", "LOCK");
+    page.addGap ();
+    page.addControl (Scope::channel, "TimeLockTempo", "TEMPO");
+    page.addControl (Scope::channel, "TimeLockSpeed", "SPEED");
+    page.addControl (Scope::channel, "TimeLockClockInput", "INPUT");
+    page.addControl (Scope::channel, "TimeLockClockPulses", "PPQN");
+    page.addColumn ("ZONE 1");
+    page.addControl (Scope::zone, "TimeLockBeats", "BEATS");
+}
+
+void ExtendedChannelPanel::updateTimeLockPage (const ExtendedSettings& settings)
+{
+    auto& page { pages [timeLockPage] };
+    const auto& timeLock { settings.channels [static_cast<size_t> (channelIndex)].timeLock };
+    // channel 1 has no channel 1 to follow: its default tempo is its Own
+    auto* tempoControl { page.findControl ("TimeLockTempo") };
+    const auto isChannelOne { channelIndex == 0 };
+    tempoControl->setListItemEnabled (kTempoChannelOne, ! isChannelOne);
+    tempoControl->adjustShownValue = [isChannelOne] (const juce::var& tempo) { return isChannelOne && static_cast<int> (tempo) == kTempoChannelOne ? juce::var (kTempoOwn) : tempo; };
+    const auto tempo { isChannelOne && timeLock.tempo == kTempoChannelOne ? kTempoOwn : timeLock.tempo };
+    page.findControl ("TimeLockSpeed")->setVisible (tempo == kTempoSpeed);
+    page.findControl ("TimeLockClockInput")->setVisible (tempo == kTempoCvClock);
+    page.findControl ("TimeLockClockPulses")->setVisible (tempo == kTempoCvClock);
+    page.setColumnTitle (kTimeLockZoneColumn, "ZONE " + juce::String (zoneIndex + 1));
+    page.forEachControl ([this, &settings, &timeLock] (ExtendedControl& control)
+    {
+        control.refresh (settings, channelIndex, zoneIndex, ! timeLock.on && control.getParameter ().name != "TimeLockOn");
+    });
+    page.updateLayout ();
+}
+
 bool ExtendedChannelPanel::hasStereoRightChannel ()
 {
     if (channelIndex + 1 >= ExtendedFirmware::kChannels)
@@ -172,6 +215,7 @@ void ExtendedChannelPanel::updateFilterPage (const ExtendedSettings& settings)
     page.setColumnTitle (kFilterExtraColumn, filterType == kFilterTypeBandStop ? "SPREAD" : "OFFSET");
     // on the module, CUTOFF R is edited from the master channel's page, with the right channel's button
     page.findControl ("FilterRightOffset")->setVisible (hasStereoRightChannel ());
+    page.updateLayout ();
 }
 
 bool ExtendedChannelPanel::isZonePage () const
@@ -287,6 +331,8 @@ void ExtendedChannelPanel::refresh ()
     updateEditControls (*settings);
     if (currentPageIndex == filterPage)
         updateFilterPage (*settings);
+    else if (currentPageIndex == timeLockPage)
+        updateTimeLockPage (*settings);
 }
 
 void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)
@@ -302,10 +348,15 @@ void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhoseP
         onSettingsChanged ();
 }
 
-void ExtendedChannelPanel::visibilityChanged ()
+void ExtendedChannelPanel::refreshIfNeeded ()
 {
     if (isShowing () && needsRefresh)
         refresh ();
+}
+
+void ExtendedChannelPanel::visibilityChanged ()
+{
+    refreshIfNeeded ();
 }
 
 void ExtendedChannelPanel::lookAndFeelChanged ()

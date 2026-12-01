@@ -19,6 +19,8 @@ public:
     // a column's title, and whether it is shown, ie. Spread or Offset for the filter type
     void setColumnTitle (int columnIndex, juce::String title);
     void setColumnVisible (int columnIndex, bool isVisible);
+    // lays the controls out again after some were shown or hidden: a hidden control takes no room
+    void updateLayout ();
     // the height the tallest column needs
     int getPreferredHeight () const;
 
