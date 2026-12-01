@@ -6,6 +6,8 @@
 #include "Cli/Commands/SampleCommands.h"
 #include "Cli/Commands/ZoneCommands.h"
 #include "Assimil8or/Audio/AudioManager.h"
+#include "Assimil8or/PresetArchive.h"
+#include "Cli/Commands/EditSession.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include <iostream>
 #include <sstream>
@@ -970,6 +972,54 @@ namespace
                  "an import that would overwrite a different sample should be refused");
     }
 
+    ////////////////////////////////////////////////////////////////////
+    // the code the application runs, through the refactored paths
+    ////////////////////////////////////////////////////////////////////
+    void testEditManagerReportsAssignFailures ()
+    {
+        // the editor shows these messages in an alert window. here they are collected
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("TestPreset") };
+        writeIntegerWav (fixture.other.getChildFile ("1.wav"), 1); // a different file with the name of a sample in the folder
+        Cli::EditSession editSession (folder);
+        editSession.load (Cli::PresetFiles::load (folder.getChildFile ("prst069.yml")).presetVT);
+        const auto before { editSession.getPresetVT ().createCopy () };
+        const auto assigned { editSession.getEditManager ().assignSamples (1, 0, { fixture.other.getChildFile ("1.wav").getFullPathName () }) };
+        const auto messages { editSession.takeUserMessages () };
+        require (! assigned, "assigning over a different sample should fail");
+        require (messages.size () == 1 && messages [0].startsWith ("Assign Samples Failed: ") && messages [0].contains ("No zones were changed."), "the failure message is wrong: " + messages.joinIntoString ("|"));
+        require (Cli::PresetEdits::diffPresets (before, editSession.getPresetVT ()).empty (), "a failed assignment changed zones");
+
+        // without a callback (as before the application sets one) a failure is still handled
+        EditManager& editManager { editSession.getEditManager () };
+        editManager.onUserMessage = nullptr;
+        require (! editManager.assignSamples (1, 0, { fixture.other.getChildFile ("1.wav").getFullPathName () }), "the failure should not depend on the callback");
+    }
+
+    void testPresetArchiveAsTheEditorUsesIt ()
+    {
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("TestPreset") };
+        const auto loaded { Cli::PresetFiles::load (folder.getChildFile ("prst001.yml")) };
+        std::set<juce::File> sampleFiles;
+        for (auto sampleNumber { 1 }; sampleNumber <= 8; ++sampleNumber)
+            sampleFiles.insert (folder.getChildFile (juce::String (sampleNumber) + ".wav"));
+        const auto archiveFile { fixture.root.getChildFile ("editor.zip") };
+        PresetArchive::exportArchive (archiveFile, loaded.presetVT, sampleFiles);
+        juce::ZipFile zipFile (archiveFile);
+        require (zipFile.getNumEntries () == 9 && zipFile.getEntry (0)->filename == "editor.yml", "the archive should hold editor.yml and 8 samples");
+        require (fixture.root.getNumberOfChildFiles (juce::File::findDirectories, "temp_*") == 0, "the temporary folder was left behind");
+
+        // the editor imports with overwrite on, so a different sample of the same name is replaced, as before
+        writeIntegerWav (fixture.other.getChildFile ("3.wav"), 2);
+        auto numPresets { 0 };
+        juce::ValueTree importedVT;
+        PresetArchive::importArchive (archiveFile, fixture.other, true, [&numPresets, &importedVT] (juce::ValueTree presetVT) { ++numPresets; importedVT = presetVT.createCopy (); });
+        require (numPresets == 1 && Cli::PresetEdits::diffPresets (loaded.presetVT, importedVT).empty (), "the editor should get the exported preset");
+        require (Cli::FileOps::haveSameContents (folder.getChildFile ("3.wav"), fixture.other.getChildFile ("3.wav")), "with overwrite on, 3.wav should be replaced");
+        require (fixture.other.getNumberOfChildFiles (juce::File::findDirectories, "temp_*") == 0, "the temporary folder was left behind");
+    }
+
 }
 
 int main (int argc, char** argv)
@@ -978,7 +1028,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives");
+        require (argc == 2, "Usage: A8CliTests --params | --preset-read | --front-end | --round-trip | --round-trip-real | --preset-edit | --preset-files | --samples | --zones | --archives | --application-paths");
         const juce::String selection { argv [1] };
         if (selection == "--params")
             runTests ("params", { { "params list covers every parameter", testParamsListCoversEveryParameter },
@@ -1029,6 +1079,9 @@ int main (int argc, char** argv)
                                  { "zone flip, explode, and clear", testZoneFlipExplodeClear } });
         else if (selection == "--archives")
             runTests ("archives", { { "export and import", testExportAndImport } });
+        else if (selection == "--application-paths")
+            runTests ("application paths", { { "EditManager reports assignment failures", testEditManagerReportsAssignFailures },
+                                             { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else
             require (false, "Unknown test selection: " + selection);
     }
