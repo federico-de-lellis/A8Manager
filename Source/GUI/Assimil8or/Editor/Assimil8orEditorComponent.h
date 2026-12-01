@@ -61,12 +61,16 @@ private:
     ActionButton saveButton { "SAVE" };
     MenuButton toolsButton { "PRESET TOOLS" };
     bool presetHasUnsavedEdits { false };
+    // shown when the preset has lines it keeps from the end of its file, ie. the extended firmware's settings
+    juce::Label extendedLabel;
+    juce::String shownExtraLines;
 
     static constexpr int kHeaderHeight { 38 };
     static constexpr int kTabBarHeight { 31 };
     static constexpr int kFieldHeight { 23 };
     static constexpr int kBottomRowHeight { 28 };
     static inline const juce::String kUnsavedEditsText { "UNSAVED EDITS" };
+    static inline const juce::String kExtendedText { "EXTENDED" };
 
     // set in resized, drawn in paint
     juce::Rectangle<int> headerBounds;
@@ -137,6 +141,7 @@ private:
     void xfadeWidthUiChanged (int group, double);
 
     void applyExplicitColours ();
+    void updateExtendedLabel ();
 
     // The hot keys: ctrl (cmd on the Mac) + 1-8 selects a channel, alt (option) + 1-8 a zone, Space is TRIGGER
     // and Shift+Space is LATCH. A key goes to the focused component, and then up through its parents, so a
