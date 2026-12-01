@@ -30,7 +30,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
 {
     setOpaque (true);
 
-    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN", "TIME LOCK" };
+    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN", "TIME LOCK", "COMP / SENDS" };
     for (auto pageIndex { 0 }; pageIndex < numberOfPages; ++pageIndex)
     {
         auto pageButton { std::make_unique<ChromeButton> (pageNames [pageIndex], ChromeButton::Size::mini) };
@@ -76,6 +76,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     setupFilterPage ();
     setupGrainPage ();
     setupTimeLockPage ();
+    setupCompPage ();
     for (auto& page : pages)
         setupControls (page);
     showPage (eqPage);
@@ -196,6 +197,40 @@ void ExtendedChannelPanel::updateTimeLockPage (const ExtendedSettings& settings)
         control.refresh (settings, channelIndex, zoneIndex, ! timeLock.on && control.getParameter ().name != "TimeLockOn");
     });
     page.updateLayout ();
+}
+
+void ExtendedChannelPanel::setupCompPage ()
+{
+    // the module's Comp and Sends pages: the channel's compressor, and its sends to the mix effects
+    auto& page { pages [compPage] };
+    page.addColumn ("COMP");
+    page.addControl (Scope::channel, "CompRatio", "RATIO");
+    page.addControl (Scope::channel, "CompThreshold", "THRESH");
+    page.addControl (Scope::channel, "CompAttack", "ATTACK");
+    page.addControl (Scope::channel, "CompRelease", "RELEASE");
+    page.addColumn ("LEVEL");
+    page.addControl (Scope::channel, "CompDrive", "DRIVE");
+    page.addControl (Scope::channel, "CompGain", "GAIN");
+    page.addControl (Scope::channel, "CompMix", "MIX");
+    page.addGap ();
+    page.addControl (Scope::channel, "CompSidechain", "KEY");
+    page.addColumn ("SENDS");
+    page.addControl (Scope::channel, "ReverbSend", "REVERB");
+    page.addControl (Scope::channel, "ReverbSendCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "DelaySend", "DELAY");
+    page.addControl (Scope::channel, "DelaySendCv", "CV");
+    page.addGap ();
+    page.addControl (Scope::channel, "SendPoint", "POINT");
+}
+
+void ExtendedChannelPanel::updateCompPage (const ExtendedSettings& settings)
+{
+    auto& page { pages [compPage] };
+    const auto isCompressorOff { static_cast<int> (page.findControl ("CompRatio")->getParameter ().getValue (settings, channelIndex, zoneIndex)) == 0 };
+    // Drive and Mix still work with the Ratio Off (ext/mix_page.c)
+    for (const auto& name : { "CompThreshold", "CompAttack", "CompRelease", "CompGain", "CompSidechain" })
+        page.findControl (name)->refresh (settings, channelIndex, zoneIndex, isCompressorOff);
 }
 
 bool ExtendedChannelPanel::hasStereoRightChannel ()
@@ -333,6 +368,8 @@ void ExtendedChannelPanel::refresh ()
         updateFilterPage (*settings);
     else if (currentPageIndex == timeLockPage)
         updateTimeLockPage (*settings);
+    else if (currentPageIndex == compPage)
+        updateCompPage (*settings);
 }
 
 void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)

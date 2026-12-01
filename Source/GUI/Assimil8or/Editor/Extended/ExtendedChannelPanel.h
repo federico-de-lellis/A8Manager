@@ -30,6 +30,7 @@ private:
         filterPage,
         grainPage,
         timeLockPage,
+        compPage,
         numberOfPages
     };
 
@@ -62,6 +63,9 @@ private:
     void setupFilterPage ();
     void setupGrainPage ();
     void setupTimeLockPage ();
+    void setupCompPage ();
+    // the compressor's settings that do nothing while its Ratio is Off are dimmed, as on the module
+    void updateCompPage (const ExtendedSettings& settings);
     // the fields Time Lock's tempo uses, and the page dimmed while Time Lock is off, as on the module
     void updateTimeLockPage (const ExtendedSettings& settings);
     // the filter's fourth setting is Spread or Offset, for two of its types, and a stereo pair's right side can have its own cutoff
