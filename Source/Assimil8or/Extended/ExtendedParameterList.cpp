@@ -41,6 +41,126 @@ namespace ExtendedParameterList
         const juce::StringArray kOffOnLabels { "Off", "On" };
         const juce::StringArray kBandNames { "Low", "Mid", "High" };
 
+        Page getPage (const juce::String& name)
+        {
+            if (name.startsWith ("Eq"))
+                return Page::eq;
+            if (name.startsWith ("Filter"))
+                return Page::filter;
+            if (name.startsWith ("Grain"))
+                return Page::grain;
+            if (name.startsWith ("TimeLock"))
+                return Page::timeLock;
+            if (name.startsWith ("Comp"))
+                return Page::comp;
+            if (name.startsWith ("MixComp"))
+                return Page::mixComp;
+            if (name.startsWith ("MixDelay"))
+                return Page::delay;
+            if (name.startsWith ("MixReverb") || name.startsWith ("MixChorus"))
+                return Page::reverb;
+            jassert (name.startsWith ("ReverbSend") || name.startsWith ("DelaySend") || name == "SendPoint");
+            return Page::sends;
+        }
+
+        juce::String getSignedText (double value, int decimalPlaces)
+        {
+            return (value < 0.0 ? "-" : "+") + juce::String (std::abs (value), decimalPlaces);
+        }
+
+        // what an editor needs besides the value: its page, its steps, and the text the module shows for it
+        void describeForEditors (Parameter& parameter)
+        {
+            const auto& name { parameter.name };
+            parameter.page = getPage (name);
+            if (parameter.kind == Kind::cvRoute)
+                parameter.step = 0.01;
+
+            if (name.endsWith ("Freq") || name == "FilterCutoff")
+            {
+                parameter.isFrequency = true;
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&)
+                {
+                    return ExtendedFirmware::getFrequencyText (getFrequencyStep (value));
+                };
+            }
+            else if (name.endsWith ("Gain") && name.startsWith ("Eq"))
+            {
+                parameter.step = 0.1;
+                parameter.unit = " dB";
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return getSignedText (static_cast<double> (value), 1) + " dB"; };
+            }
+            else if (name.endsWith ("Q") && name.startsWith ("Eq"))
+            {
+                const auto band { kBandNames.indexOf (name.substring (2).dropLastCharacters (1)) };
+                parameter.getValueText = [band] (const juce::var& value, const ExtendedSettings&) { return ExtendedFirmware::getQText (band, static_cast<int> (value)); };
+            }
+            else if (name == "EqHpf")
+            {
+                parameter.unit = " Hz";
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("Off") : juce::String (static_cast<int> (value)) + " Hz"; };
+            }
+            else if (name == "FilterRightOffset")
+            {
+                parameter.step = ExtendedFirmware::kFilterRightCentsPerStep;
+                parameter.unit = " cents";
+            }
+            else if (parameter.page == Page::grain && parameter.kind != Kind::cvRoute && name != "GrainOn")
+            {
+                // in the order of ExtendedFirmware::GrainField
+                const juce::StringArray grainParameterNames { "GrainOn", "GrainSize", "GrainOverlap", "GrainSpray", "GrainDetune", "GrainOctave", "GrainReverse", "GrainPan",
+                                                              "GrainShape", "GrainScan", "GrainSlide", "GrainSkew" };
+                const auto field { grainParameterNames.indexOf (name) };
+                jassert (field > 0);
+                const auto scale { field == ExtendedFirmware::grainSize || field == ExtendedFirmware::grainSlide ? 10.0 : 1.0 };
+                parameter.step = 1.0 / scale;
+                parameter.getValueText = [field, scale] (const juce::var& value, const ExtendedSettings&)
+                {
+                    return ExtendedFirmware::getGrainText (field, juce::roundToInt (static_cast<double> (value) * scale));
+                };
+            }
+            else if (name == "TimeLockSpeed")
+            {
+                parameter.step = 0.1;
+                parameter.unit = "%";
+            }
+            else if (name == "TimeLockClockPulses")
+            {
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&)
+                {
+                    const auto pulses { static_cast<int> (value) };
+                    return juce::String (pulses == 0 ? ExtendedFirmware::kTimeLockPulsesDefault : pulses) + " PPQN";
+                };
+            }
+            else if (name == "TimeLockBeats")
+            {
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("Auto") : juce::String (static_cast<int> (value)); };
+            }
+            else if (name.endsWith ("CompThreshold"))
+            {
+                parameter.unit = " dB";
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("0 dB") : "-" + juce::String (static_cast<int> (value)) + " dB"; };
+            }
+            else if (name.endsWith ("CompGain"))
+            {
+                parameter.unit = " dB";
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return "+" + juce::String (static_cast<int> (value)) + " dB"; };
+            }
+            else if (name == "MixReverbDecay")
+            {
+                parameter.step = 0.1;
+                parameter.getValueText = [] (const juce::var& value, const ExtendedSettings& settings)
+                {
+                    return ExtendedFirmware::getReverbDecayText (juce::roundToInt (static_cast<double> (value) * 10.0), settings.getMixValue (ExtendedFirmware::getMixBusOffset (ExtendedFirmware::reverbAlgo)));
+                };
+            }
+            else if (parameter.kind == Kind::integer && (name.endsWith ("Send") || name.endsWith ("Drive") || name.endsWith ("Mix") || name.endsWith ("Damp") || name.endsWith ("Level") ||
+                                                       name.endsWith ("Rate") || name.endsWith ("Depth") || name.endsWith ("Feedback")))
+            {
+                parameter.unit = "%";
+            }
+        }
+
         std::vector<Parameter> makeParameters ()
         {
             std::vector<Parameter> parameterList;
@@ -325,6 +445,8 @@ namespace ExtendedParameterList
             add ("TimeLockBeats", Scope::zone, integer, 0, ExtendedFirmware::kTimeLockBeatsMax, {}, "the zone's loop length in beats for Time Lock, 1 to 128, or 0 for Auto",
                  [] (const ExtendedSettings& settings, int channel, int zone) { return juce::var (getChannel (settings, channel).zones [static_cast<size_t> (zone)].beats); },
                  [] (ExtendedSettings& settings, int channel, int zone, const juce::var& value) { getChannel (settings, channel).zones [static_cast<size_t> (zone)].beats = static_cast<int> (value); });
+            for (auto& parameter : parameterList)
+                describeForEditors (parameter);
             return parameterList;
         }
     }
@@ -341,6 +463,28 @@ namespace ExtendedParameterList
             if (parameter.scope == scope && parameter.name.equalsIgnoreCase (name))
                 return &parameter;
         return nullptr;
+    }
+
+    juce::String getText (const Parameter& parameter, const ExtendedSettings& settings, int channelIndex, int zoneIndex)
+    {
+        return getText (parameter, parameter.getValue (settings, channelIndex, zoneIndex), settings);
+    }
+
+    juce::String getText (const Parameter& parameter, const juce::var& value, const ExtendedSettings& settings)
+    {
+        if (parameter.getValueText != nullptr)
+            return parameter.getValueText (value, settings);
+        switch (parameter.kind)
+        {
+            case Kind::boolean: return parameter.labels [static_cast<bool> (value) ? 1 : 0];
+            case Kind::enumeration: return parameter.labels [static_cast<int> (value)];
+            case Kind::cvInput: return value.toString ();
+            case Kind::cvRoute: return value ["input"].toString () + " " + getSignedText (static_cast<double> (value ["amount"]), 2);
+            case Kind::integer: return juce::String (static_cast<int> (value)) + parameter.unit;
+            case Kind::real: return juce::String (static_cast<double> (value), parameter.step < 0.1 ? 2 : (parameter.step < 1.0 ? 1 : 0)) + parameter.unit;
+        }
+        jassertfalse;
+        return {};
     }
 
     juce::var makeCvRouteValue (const ExtendedCvRoute& cvRoute)

@@ -123,6 +123,10 @@ public:
     void copyZone (int fromChannelIndex, int fromZoneIndex, int toChannelIndex, int toZoneIndex);
     void swapZones (int channelIndex, int firstZoneIndex, int secondZoneIndex);
     void clearZone (int channelIndex, int zoneIndex);
+    // on the module, editing the EQ or filter of a zone that follows its channel's gives the zone a copy of the channel's,
+    // which is then edited (src/eq_panel.c, ext/filter_page.c). a zone follows its channel again when own is false
+    void takeChannelEq (int channelIndex, int zoneIndex);
+    void takeChannelFilter (int channelIndex, int zoneIndex);
     // the channel's EQ, filter, grain, Time Lock, and mix effects settings, but not its zones'. Grain On stays as it is, as one
     // channel plays grains
     void copyChannelSettings (int fromChannelIndex, int toChannelIndex);

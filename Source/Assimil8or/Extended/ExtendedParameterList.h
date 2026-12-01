@@ -25,6 +25,20 @@ namespace ExtendedParameterList
         cvRoute      // an object of a CV input name, "input", and an amount from -1 to 1, "amount"
     };
 
+    // where an editor shows a parameter, as the module's pages group them
+    enum class Page
+    {
+        eq,
+        filter,
+        grain,
+        timeLock,
+        comp,
+        sends,
+        reverb,
+        delay,
+        mixComp
+    };
+
     struct Parameter
     {
         juce::String name; // ie. "EqLowFreq"
@@ -37,12 +51,25 @@ namespace ExtendedParameterList
         juce::String description;
         std::function<juce::var (const ExtendedSettings& settings, int channelIndex, int zoneIndex)> getValue;
         std::function<void (ExtendedSettings& settings, int channelIndex, int zoneIndex, const juce::var& value)> setValue;
+
+        // for editors
+        Page page { Page::eq };
+        double step { 1.0 };       // the smallest change of a number, ie. 0.1 dB, or 0.01 for a CV amount
+        bool isFrequency { false }; // a frequency in Hz, which moves in the firmware's steps of 1/120 octave
+        juce::String unit;          // shown after a number, ie. " dB"
+        // the text the module shows for a value, when it is not the number and its unit (ie. "Shelf" for a Q of 0). the
+        // settings give the context, ie. the reverb's algorithm for its Decay
+        std::function<juce::String (const juce::var& value, const ExtendedSettings& settings)> getValueText;
     };
 
     // every parameter, in a fixed order
     const std::vector<Parameter>& getParameters ();
     // name is matched without regard to case
     const Parameter* findParameter (Scope scope, juce::String name);
+
+    // the value as the module shows it: labels, a CV route as "1A +0.50", or the number with its unit
+    juce::String getText (const Parameter& parameter, const ExtendedSettings& settings, int channelIndex, int zoneIndex);
+    juce::String getText (const Parameter& parameter, const juce::var& value, const ExtendedSettings& settings);
 
     // a CV route as a value: { "input": "1A", "amount": 0.5 }
     juce::var makeCvRouteValue (const ExtendedCvRoute& cvRoute);
