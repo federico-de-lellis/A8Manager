@@ -292,6 +292,8 @@ These are the channel editor's zone and channel tools, with the same limits as i
 | `zone balance <preset> <channel> <5v\|10v\|kbd\|maj>` | Spreads the minimum voltages: evenly over 0 to 5V or -5 to 5V, in semitones from 0.04V (`kbd`), or on a major scale (`maj`). |
 | `channel copy <preset> <channel> <to\|all> [...] [--what settings\|zones\|all\|minvoltages]` | Copies a channel's settings (the default), its zones, both, or its zones' minimum voltages to other channels. |
 
+[Extended firmware](#extended-firmware) settings move with them, as on the module. A zone's own EQ and filter, and its Time Lock beats, move with the zone, and are removed with it. `channel copy` copies the channel's EQ, filter, grain, and Time Lock settings with its settings, except Grain On, which stays as it is, and its zones' with its zones. The mix effects part of a channel is not copied.
+
 ## Building presets from samples
 
 ### `kit build <folder> <sample-folder|file> [...] [--layout channels|zones] [--first-channel N] [--number N] [--name NAME] [--one-shot]`
