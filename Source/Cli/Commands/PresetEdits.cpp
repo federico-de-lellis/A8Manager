@@ -21,11 +21,12 @@ namespace Cli
                 return std::abs (first - second) <= tolerance * std::max (1.0, std::max (std::abs (first), std::abs (second)));
             };
             std::vector<FieldChange> fieldChanges;
-            auto compare = [&fieldChanges, &oldPresetVT, &newPresetVT, &areNear, tolerance] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex)
+            // the sections are looked up once for all of their parameters
+            auto compare = [&fieldChanges, &areNear, tolerance] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex, juce::ValueTree oldSectionVT, juce::ValueTree newSectionVT)
             {
                 const ParameterTarget target { &parameterInfo, channelIndex, zoneIndex };
-                const auto oldValue { parameterInfo.getValue (target.getSection (oldPresetVT)) };
-                const auto newValue { parameterInfo.getValue (target.getSection (newPresetVT)) };
+                const auto oldValue { parameterInfo.getValue (oldSectionVT) };
+                const auto newValue { parameterInfo.getValue (newSectionVT) };
                 if (ParameterValues::areEqual (parameterInfo, oldValue, newValue))
                     return;
                 if (tolerance > 0.0)
@@ -40,18 +41,20 @@ namespace Cli
                 fieldChanges.push_back ({ target.getPath (), oldValue, newValue });
             };
 
-            for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                if (parameterInfo.scope == ParameterScope::preset)
-                    compare (parameterInfo, -1, -1);
+            auto compareSection = [&compare, &oldPresetVT, &newPresetVT] (ParameterScope scope, int channelIndex, int zoneIndex)
+            {
+                const auto oldSectionVT { ParameterTarget { nullptr, channelIndex, zoneIndex }.getSection (oldPresetVT) };
+                const auto newSectionVT { ParameterTarget { nullptr, channelIndex, zoneIndex }.getSection (newPresetVT) };
+                for (const auto& parameterInfo : ParameterSchema::getParameters ())
+                    if (parameterInfo.scope == scope)
+                        compare (parameterInfo, channelIndex, zoneIndex, oldSectionVT, newSectionVT);
+            };
+            compareSection (ParameterScope::preset, -1, -1);
             for (auto channelIndex { 0 }; channelIndex < kNumChannels; ++channelIndex)
             {
-                for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                    if (parameterInfo.scope == ParameterScope::channel)
-                        compare (parameterInfo, channelIndex, -1);
+                compareSection (ParameterScope::channel, channelIndex, -1);
                 for (auto zoneIndex { 0 }; zoneIndex < kNumZones; ++zoneIndex)
-                    for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                        if (parameterInfo.scope == ParameterScope::zone)
-                            compare (parameterInfo, channelIndex, zoneIndex);
+                    compareSection (ParameterScope::zone, channelIndex, zoneIndex);
             }
 
             // the lines kept from the end of the file (ie. extended firmware settings), compared as text
