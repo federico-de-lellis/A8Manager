@@ -106,7 +106,24 @@ namespace Cli
             }
         }
 
-        std::optional<int> parseNoteName (const juce::String& noteName)
+        juce::String getNoteNamingName (NoteNaming noteNaming)
+        {
+            return noteNaming == NoteNaming::rossum ? "rossum" : "a8manager";
+        }
+
+        juce::String getNoteName (int note, NoteNaming noteNaming)
+        {
+            return juce::MidiMessage::getMidiNoteName (note, true, true, noteNaming == NoteNaming::rossum ? 4 : 3);
+        }
+
+        double getMaximumUpwardTransposition (double sampleRate)
+        {
+            if (sampleRate <= 0.0)
+                return 72.0;
+            return 12.0 * (6.0 + std::log2 (48000.0 / sampleRate));
+        }
+
+        std::optional<int> parseNoteName (const juce::String& noteName, NoteNaming noteNaming)
         {
             const auto text { noteName.trim () };
             if (text.isEmpty ())
@@ -129,14 +146,14 @@ namespace Cli
             }
             if (rest.isEmpty () || ! rest.trimCharactersAtStart ("-").containsOnly ("0123456789") || rest.trimCharactersAtStart ("-").isEmpty () || rest.length () > 2)
                 return {};
-            // C3 is note 60, as A8Manager names notes (and the MIDI index base key)
-            const auto note { 12 * (rest.getIntValue () + 2) + semitone };
+            // middle C, note 60, is C3 as A8Manager names notes (and the MIDI index base key), and C4 in Rossum's manuals
+            const auto note { 12 * (rest.getIntValue () + (noteNaming == NoteNaming::rossum ? 1 : 2)) + semitone };
             if (note < 0 || note > 127)
                 return {};
             return note;
         }
 
-        std::optional<int> findNoteInName (const juce::String& name)
+        std::optional<int> findNoteInName (const juce::String& name, NoteNaming noteNaming)
         {
             // the last note-like word: a letter A-G not following a letter, an optional sharp or flat, and an octave
             std::optional<int> lastNote;
@@ -156,7 +173,7 @@ namespace Cli
                     ++end;
                 if (end == digitsStart || end - digitsStart > 1 || (end < text.length () && juce::CharacterFunctions::isLetterOrDigit (text [end]) && text [end] != '_'))
                     continue;
-                if (const auto note { parseNoteName (text.substring (index, end)) }; note.has_value ())
+                if (const auto note { parseNoteName (text.substring (index, end), noteNaming) }; note.has_value ())
                     lastNote = note;
             }
             return lastNote;
@@ -314,9 +331,10 @@ namespace Cli
                 return check;
             if (args.samples.size () > kNumZones)
                 return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, "a channel has " + juce::String (kNumZones) + " zones, and " + juce::String (args.samples.size ()) + " samples were given");
-            const auto zeroVoltNote { parseNoteName (args.zeroVoltNote) };
+            const auto zeroVoltNote { args.zeroVoltNote.has_value () ? parseNoteName (args.zeroVoltNote.value (), args.noteNaming) : std::optional<int> { 60 } };
             if (! zeroVoltNote.has_value ())
-                return CommandResult::failure (commandName, ErrorCode::invalidValue, "'" + args.zeroVoltNote + "' is not a note name, such as C3 or F#2");
+                return CommandResult::failure (commandName, ErrorCode::invalidValue, "'" + args.zeroVoltNote.value_or ("") + "' is not a note name, such as C3 or F#2");
+            const auto zeroVoltNoteName { getNoteName (zeroVoltNote.value (), args.noteNaming) };
 
             const auto folder { args.presetFile.getParentDirectory () };
             AudioManager audioManager;
@@ -328,7 +346,7 @@ namespace Cli
             juce::Array<juce::var> unnamed;
             for (const auto& sample : args.samples)
             {
-                if (const auto note { findNoteInName (sample.getFileNameWithoutExtension ()) }; note.has_value ())
+                if (const auto note { findNoteInName (sample.getFileNameWithoutExtension (), args.noteNaming) }; note.has_value ())
                     notesAndSamples.emplace_back (note.value (), sample);
                 else
                     unnamed.add (sample.getFileName ());
@@ -361,9 +379,9 @@ namespace Cli
                 }
                 const auto pitchOffset { static_cast<double> (zeroVoltNote.value () - note) };
                 if (minVoltage <= -5.0 && zoneIndex + 1 < notesAndSamples.size ())
-                    return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, "the notes reach too far below " + args.zeroVoltNote + " (the lowest minimum voltage is -5V). use a lower --zero-volt-note");
+                    return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, "the notes reach too far below " + zeroVoltNoteName + " (the lowest minimum voltage is -5V). use a lower --zero-volt-note");
                 if (minVoltage > 4.99)
-                    return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, "the notes reach too far above " + args.zeroVoltNote + " (the highest minimum voltage is 4.99V). use a higher --zero-volt-note");
+                    return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, "the notes reach too far above " + zeroVoltNoteName + " (the highest minimum voltage is 4.99V). use a higher --zero-volt-note");
                 if (pitchOffset < -96.0 || pitchOffset > 60.0)
                     return CommandResult::failure (commandName, ErrorCode::valueOutOfRange, notesAndSamples [zoneIndex].second.getFileName () + " needs a pitch offset of " + juce::String (pitchOffset) + ", outside -96 to 60");
                 minVoltagesAndPitchOffsets.emplace_back (minVoltage, pitchOffset);
@@ -404,7 +422,7 @@ namespace Cli
                 }
                 zoneList.add (VarObject ().set ("zone", static_cast<int> (zoneIndex) + 1)
                                           .set ("sample", SampleCommands::getStagedFile (audioManager, notesAndSamples [zoneIndex].second, folder).getFileName ())
-                                          .set ("note", juce::MidiMessage::getMidiNoteName (notesAndSamples [zoneIndex].first, true, true, 3))
+                                          .set ("note", getNoteName (notesAndSamples [zoneIndex].first, args.noteNaming))
                                           .set ("minVoltage", minVoltage)
                                           .set ("pitchOffset", pitchOffset));
             }
@@ -415,14 +433,36 @@ namespace Cli
                 if (! parsedCv.isOk ())
                     return CommandResult::failure (commandName, parsedCv.errorCode, parsedCv.errorMessage, parsedCv.errorDetails);
                 setParameter (presetVT, "channel." + juce::String (args.channel) + ".ZonesCV", parsedCv.value);
+                // the same CV plays the sample at pitch: 0.50 is 1V per octave (manual, Pitch CV), the default amount
+                setParameter (presetVT, "channel." + juce::String (args.channel) + ".PitchCV", VarObject ().set ("input", parsedCv.value).set ("amount", 0.5));
+            }
+
+            // the Assimil8or limits how far a sample is transposed up (manual, Pitch): warn about zones whose pitch offset,
+            // with the channel's Pitch, goes past that
+            juce::StringArray transposedTooFar;
+            const auto channelPitch { static_cast<double> (getParameter (presetVT, "channel." + juce::String (args.channel) + ".Pitch")) };
+            for (size_t zoneIndex { 0 }; zoneIndex < notesAndSamples.size (); ++zoneIndex)
+            {
+                const auto sampleRate { audioManager.getReaderFor (notesAndSamples [zoneIndex].second)->sampleRate };
+                const auto upwardTransposition { channelPitch + minVoltagesAndPitchOffsets [zoneIndex].second };
+                if (upwardTransposition > getMaximumUpwardTransposition (sampleRate))
+                    transposedTooFar.add ("zone " + juce::String (static_cast<int> (zoneIndex) + 1) + " (" + juce::String (upwardTransposition) + " semitones, at most " +
+                                          juce::String (getMaximumUpwardTransposition (sampleRate), 1) + " at " + juce::String (sampleRate / 1000.0, 1) + " kHz)");
             }
 
             auto result { PresetEdits::saveEditedPreset (commandName, args.presetFile, loadedPreset.presetVT, presetVT.createCopy (), args.writeOptions, sampleChanges) };
             if (result.isOk ())
             {
                 result.data.getDynamicObject ()->setProperty ("zones", zoneList);
-                result.data.getDynamicObject ()->setProperty ("zeroVoltNote", args.zeroVoltNote);
-                result.warnings.add ("the zones follow 1V per octave with " + args.zeroVoltNote + " at 0V. set the channel's PitchCV to the same CV input as ZonesCV for the samples to track pitch");
+                result.data.getDynamicObject ()->setProperty ("zeroVoltNote", zeroVoltNoteName);
+                result.data.getDynamicObject ()->setProperty ("noteNames", getNoteNamingName (args.noteNaming));
+                if (args.zonesCv.has_value ())
+                    result.warnings.add ("the zones follow 1V per octave with " + zeroVoltNoteName + " at 0V on " + args.zonesCv.value ().toUpperCase () + ", which also sets the pitch (PitchCV 0.50)");
+                else
+                    result.warnings.add ("the zones follow 1V per octave with " + zeroVoltNoteName + " at 0V. use --zones-cv to choose the CV input, which also sets PitchCV, so the samples track pitch");
+                if (! transposedTooFar.isEmpty ())
+                    result.warnings.add ("these zones are transposed up further than the Assimil8or allows, and will be limited: " + transposedTooFar.joinIntoString (", ") +
+                                         ". use a higher --zero-volt-note");
             }
             return result;
         }

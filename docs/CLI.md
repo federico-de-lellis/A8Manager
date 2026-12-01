@@ -302,20 +302,21 @@ The samples are assigned by the `EditManager`, as in `sample assign`. `--one-sho
 a8cli kit build MyCard/Drums ~/Samples/808 --name "808 Kit" --one-shot
 ```
 
-### `multisample map <preset> <channel> <sample-folder|file> [...] [--zero-volt-note C3] [--zones-cv INPUT]`
+### `multisample map <preset> <channel> <sample-folder|file> [...] [--note-names a8manager|rossum] [--zero-volt-note NOTE] [--zones-cv INPUT]`
 
 Assigns samples to a channel's zones by the note in their names: `Piano C3.wav`, `Pad F#2.wav`, `Strings Db4.wav`.
-- Notes are named as in A8Manager: C3 is MIDI note 60, and a sharp is `#`, a flat `b`.
-- The highest note goes in zone 1.
-- Each zone's MinVoltage is set to the note halfway (rounded up) between its note and the next lower one, less half a semitone, at 1V per octave with `--zero-volt-note` at 0V. The lowest zone gets -5V.
-- Each zone's PitchOffset cancels its note's voltage, so the sample plays at its own pitch when the CV is at its note.
-- `--zones-cv` sets the channel's ZonesCV input.
-- For the samples to track pitch, set the channel's PitchCV to the same CV input. The command reminds you.
+- **Note names.** A sharp is `#` and a flat `b`. `--note-names` says how octaves are numbered. With `a8manager` (the default), middle C (MIDI note 60) is C3, as in A8Manager. With `rossum`, middle C is C4, as in Rossum's manuals (Locutus MIDI reference).
+- **Zone order.** The highest note goes in zone 1, as the manual's keyboard balances expect (update manual, Flip).
+- **MinVoltage.** Each zone's MinVoltage is set to the note halfway (rounded up) between its note and the next lower one, less half a semitone, at 1V per octave. `--zero-volt-note` is the note at 0V, middle C when not given; the manuals do not fix one, so use the note your keyboard or sequencer sends as 0V. The lowest zone gets -5V.
+- **PitchOffset.** Each zone's PitchOffset cancels its note's voltage, so the sample plays at its own pitch when the CV is at its note.
+- **`--zones-cv`.** Sets the channel's ZonesCV input, and its PitchCV to the same input with amount 0.50. The manual gives 0.50 as 1V per octave, and it is the default amount (manual, Pitch CV; quick start guide).
+- **Upward limit.** The Assimil8or limits how far a sample is transposed up: 6 octaves at 48 kHz, one octave less each time the sample rate doubles, counting the channel Pitch and the zone's PitchOffset. Zones past that are reported as a warning.
 - Replacing a channel's existing zones needs `--allow-data-loss`.
 
 ```sh
 a8cli preset create MyCard/Keys --name Piano
 a8cli multisample map MyCard/Keys/prst001.yml 1 ~/Samples/Piano --zones-cv 1A
+a8cli multisample map MyCard/Keys/prst001.yml 2 ~/Samples/Rhodes --note-names rossum --zero-volt-note C2 --zones-cv 2A
 ```
 
 ## MIDI setups

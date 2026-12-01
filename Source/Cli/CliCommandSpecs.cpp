@@ -792,9 +792,9 @@ namespace Cli
                  return BuildCommands::buildKit (kitArgs);
              }, printBuild);
 
-        add ("multisample", "map", "<preset-file> <channel> <sample-folder|file> [<file> ...] [--zero-volt-note C3] [--zones-cv INPUT]",
-             "assign samples to a channel's zones by the note in their names (C3, F#2), with minimum voltages at 1V/octave and pitch offsets to match",
-             { "--zero-volt-note", "--zones-cv" }, { "--allow-parse-errors", "--allow-data-loss" }, 3, kManyArguments,
+        add ("multisample", "map", "<preset-file> <channel> <sample-folder|file> [<file> ...] [--note-names a8manager|rossum] [--zero-volt-note NOTE] [--zones-cv INPUT]",
+             "assign samples to a channel's zones by the note in their names (C3, F#2), with minimum voltages at 1V/octave and pitch offsets to match. --zones-cv also sets PitchCV",
+             { "--zero-volt-note", "--zones-cv", "--note-names" }, { "--allow-parse-errors", "--allow-data-loss" }, 3, kManyArguments,
              [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  BuildCommands::MultisampleArgs multisampleArgs;
@@ -804,7 +804,11 @@ namespace Cli
                      return usageError ("multisample.map", "the channel must be a number from 1 to 8");
                  multisampleArgs.channel = channel.value ();
                  multisampleArgs.samples = getSampleArguments (juce::StringArray (parsedArgs.positionals.begin () + 2, parsedArgs.positionals.size () - 2));
-                 multisampleArgs.zeroVoltNote = parsedArgs.getOption ("--zero-volt-note").value_or ("C3");
+                 multisampleArgs.zeroVoltNote = parsedArgs.getOption ("--zero-volt-note");
+                 const auto noteNames { parsedArgs.getOption ("--note-names").value_or ("a8manager") };
+                 if (noteNames != "a8manager" && noteNames != "rossum")
+                     return usageError ("multisample.map", "--note-names takes a8manager (middle C is C3) or rossum (middle C is C4)");
+                 multisampleArgs.noteNaming = noteNames == "rossum" ? BuildCommands::NoteNaming::rossum : BuildCommands::NoteNaming::a8manager;
                  multisampleArgs.zonesCv = parsedArgs.getOption ("--zones-cv");
                  multisampleArgs.writeOptions = getWriteOptions (parsedArgs, globalOptions);
                  return BuildCommands::mapMultisample (multisampleArgs);

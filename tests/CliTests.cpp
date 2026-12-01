@@ -1251,6 +1251,10 @@ namespace
                  "note names were not read");
         require (! findNoteInName ("Bass2").has_value () && ! findNoteInName ("Kick 808").has_value () && ! findNoteInName ("Cello").has_value (), "words that are not notes were read as notes");
         require (findNoteInName ("C2 to C4 Piano C3") == 60, "the last note in a name should be used");
+        require (findNoteInName ("Piano C4", Cli::BuildCommands::NoteNaming::rossum) == 60 && Cli::BuildCommands::getNoteName (60, Cli::BuildCommands::NoteNaming::rossum) == "C4",
+                 "with Rossum's names middle C is C4");
+        require (std::abs (Cli::BuildCommands::getMaximumUpwardTransposition (48000.0) - 72.0) < 1e-9 && std::abs (Cli::BuildCommands::getMaximumUpwardTransposition (192000.0) - 48.0) < 1e-9,
+                 "the upward limit should be 6 octaves at 48 kHz and 4 at 192 kHz");
     }
 
     void testKitBuild ()
@@ -1327,6 +1331,8 @@ namespace
                  "the pitch offsets should cancel each note's voltage");
         require (juce::exactlyEqual (static_cast<double> (showZone (presetFile, 1, 5, "MinVoltage")), -5.0), "the lowest zone should be at -5V");
         require (showChannel (presetFile, 1, "ZonesCV").toString () == "1A", "--zones-cv was not set");
+        require (showChannel (presetFile, 1, "PitchCV")["input"].toString () == "1A" && juce::exactlyEqual (static_cast<double> (showChannel (presetFile, 1, "PitchCV")["amount"]), 0.5),
+                 "--zones-cv should also set PitchCV to the same input at 0.50 (1V per octave)");
 
         require (Cli::BuildCommands::mapMultisample (mapArgs).errorCode == Cli::ErrorCode::refused, "a channel with zones needs --allow-data-loss");
         writeIntegerWav (samples.getChildFile ("Piano soft.wav"), 1);
@@ -1336,6 +1342,22 @@ namespace
         mapArgs.samples = files;
         mapArgs.zeroVoltNote = "C8";
         require (Cli::BuildCommands::mapMultisample (mapArgs).errorCode == Cli::ErrorCode::valueOutOfRange, "notes far below the 0V note do not fit in -5V");
+
+        // with Rossum's names, the same files are an octave lower, and the 0V note is still middle C
+        mapArgs.zeroVoltNote.reset ();
+        mapArgs.noteNaming = Cli::BuildCommands::NoteNaming::rossum;
+        const auto rossum { Cli::BuildCommands::mapMultisample (mapArgs) };
+        require (rossum.isOk () && rossum.data ["zones"][0]["note"].toString () == "C4" && juce::exactlyEqual (static_cast<double> (showZone (presetFile, 2, 1, "PitchOffset")), 0.0),
+                 "with Rossum's names 'Piano C4' is middle C, and plays at its own pitch at 0V");
+
+        // the channel's Pitch counts toward the upward limit, 6 octaves at 48 kHz: C1 (24 semitones up) at Pitch 60 is 84
+        mapArgs.channel = 3;
+        mapArgs.noteNaming = Cli::BuildCommands::NoteNaming::a8manager;
+        writeIntegerWav (samples.getChildFile ("Piano C1.wav"), 1);
+        mapArgs.samples = { samples.getChildFile ("Piano C1.wav"), samples.getChildFile ("Piano C3.wav") };
+        require (Cli::PresetCommands::set ({ presetFile, { { "channel.3.Pitch", "60" } }, writeOptions () }).isOk (), "could not set the channel pitch");
+        const auto transposed { Cli::BuildCommands::mapMultisample (mapArgs) };
+        require (transposed.isOk () && transposed.warnings.joinIntoString (";").contains ("transposed up further"), "a zone transposed up past 6 octaves at 48 kHz should be reported");
     }
 
 }

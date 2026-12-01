@@ -45,6 +45,14 @@ namespace Cli
         };
         CommandResult buildKit (const KitArgs& args);
 
+        // how octaves are numbered in note names. MIDI note 60 (middle C) is C3 in A8Manager, and C4 in Rossum's manuals
+        enum class NoteNaming
+        {
+            a8manager,
+            rossum
+        };
+        juce::String getNoteNamingName (NoteNaming noteNaming);
+
         // assigns samples to a channel's zones by the note in their names (ie. 'Piano C3.wav', 'Pad F#2.wav'): highest note in
         // zone 1. each zone's MinVoltage is set halfway (in semitones) between its note and the next lower one, at 1V per
         // octave with zeroVoltNote at 0V, and its PitchOffset so the sample plays at its own pitch for its note's voltage
@@ -53,14 +61,22 @@ namespace Cli
             juce::File presetFile;
             int channel { 1 };
             juce::Array<juce::File> samples;
-            juce::String zeroVoltNote { "C3" };
-            std::optional<juce::String> zonesCv; // also set the channel's ZonesCV to this input, ie. 1A
+            NoteNaming noteNaming { NoteNaming::a8manager };
+            std::optional<juce::String> zeroVoltNote; // MIDI note 60 (middle C) when not given
+            // also set the channel's ZonesCV to this input (ie. 1A), and its PitchCV to the same input at 0.50, which the
+            // manual gives as 1V per octave
+            std::optional<juce::String> zonesCv;
             WriteOptions writeOptions;
         };
         CommandResult mapMultisample (const MultisampleArgs& args);
 
-        // the MIDI note number in a name such as 'Piano C3' or 'F#2 pad' (C3 = 60, as in A8Manager), or nothing
-        std::optional<int> findNoteInName (const juce::String& name);
-        std::optional<int> parseNoteName (const juce::String& noteName);
+        // the MIDI note number in a name such as 'Piano C3' or 'F#2 pad', or nothing. the last note-like word is used
+        std::optional<int> findNoteInName (const juce::String& name, NoteNaming noteNaming = NoteNaming::a8manager);
+        std::optional<int> parseNoteName (const juce::String& noteName, NoteNaming noteNaming = NoteNaming::a8manager);
+        juce::String getNoteName (int note, NoteNaming noteNaming);
+
+        // the highest the Assimil8or can transpose a sample up (channel Pitch plus zone Pitch Offset), in semitones: 6 octaves
+        // at 48 kHz, one octave less each time the sample rate doubles (manual, Pitch)
+        double getMaximumUpwardTransposition (double sampleRate);
     }
 }
