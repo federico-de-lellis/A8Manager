@@ -242,6 +242,27 @@ ExtendedSettings ExtendedSettings::fromText (const juce::String& extraLines)
 
     for (const auto& line : lines)
         settings.readLine (line);
+
+    // the firmware uses the mix effects bytes as they are, and only limits them when they are edited
+    if (settings.mixEffects [0] == kMixFormat)
+    {
+        auto isInRange = [&settings] (int offset, const MixRange& range)
+        {
+            const auto value { settings.mixEffects [static_cast<size_t> (offset)] };
+            return value >= range.low && value <= range.high;
+        };
+        auto inRange { true };
+        for (auto channelIndex { 0 }; channelIndex <= kChannels; ++channelIndex)
+            for (auto field { 0 }; field < kMixCompFields; ++field)
+                inRange = inRange && isInRange (getMixCompOffset (channelIndex, field), getMixCompRange (field));
+        for (auto field { 0 }; field < kMixBusFields; ++field)
+            inRange = inRange && isInRange (getMixBusOffset (field), getMixBusRange (field));
+        for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
+            inRange = inRange && isInRange (getMixSendOffset (channelIndex, false), { 0, 100 }) && isInRange (getMixSendOffset (channelIndex, true), { 0, 100 }) &&
+                      isInRange (getMixSendPointOffset (channelIndex), { 0, 1 });
+        if (! inRange)
+            settings.problems.add ("the mix effects have values outside the extended firmware's ranges");
+    }
     return settings;
 }
 
@@ -553,6 +574,34 @@ bool ExtendedSettings::hasZoneSettings (int channelIndex, int zoneIndex) const
 bool ExtendedSettings::hasMixEffects () const
 {
     return std::any_of (mixEffects.begin (), mixEffects.end (), [] (uint8_t value) { return value != 0; });
+}
+
+bool ExtendedSettings::isMixFormatKnown () const
+{
+    return mixEffects [0] == 0 || mixEffects [0] == kMixFormat;
+}
+
+int ExtendedSettings::getMixValue (int offset) const
+{
+    const auto& bytes { mixEffects [0] == kMixFormat ? mixEffects : getMixDefaults () };
+    return bytes [static_cast<size_t> (offset)];
+}
+
+int ExtendedSettings::getMixSignedValue (int offset) const
+{
+    return static_cast<int8_t> (getMixValue (offset));
+}
+
+void ExtendedSettings::setMixValue (int offset, int value)
+{
+    if (getMixValue (offset) == (value & 0xff))
+        return;
+    // mix_edit in the firmware: the first edit starts from the defaults
+    if (mixEffects [0] != kMixFormat)
+        mixEffects = getMixDefaults ();
+    mixEffects [static_cast<size_t> (offset)] = static_cast<uint8_t> (value & 0xff);
+    if (mixEffects == getMixDefaults ())
+        mixEffects = {};
 }
 
 bool ExtendedSettings::hasSettings () const

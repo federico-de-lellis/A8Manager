@@ -79,6 +79,70 @@ namespace ExtendedFirmware
         return grainRanges [static_cast<size_t> (grainField)];
     }
 
+    namespace
+    {
+        // the offsets in struct mix_settings (ext/mix_fx.h): format, 8 channel compressors and the mix's (8 bytes each), reverb
+        // sends, delay sends, the 12 reverb and delay settings, the channels' send routes (2 routes each), the 10 bus routes,
+        // and the channels' send points
+        const auto kMixCompOffset { 1 };
+        const auto kMixReverbSendOffset { 73 };
+        const auto kMixDelaySendOffset { 81 };
+        const auto kMixBusOffset { 89 };
+        const auto kMixSendRouteOffset { 101 };
+        const auto kMixBusRouteOffset { 133 };
+        const auto kMixSendPointOffset { 153 };
+    }
+
+    const MixRange& getMixCompRange (int compField)
+    {
+        // ext/mix_page.c, comp_fields
+        static const std::array<MixRange, kMixCompFields> compRanges {{ { 0, 8 }, { 0, 40 }, { 0, 10 }, { 0, 6 }, { 0, 100 }, { 0, 24 }, { 0, 100 }, { 0, 9 } }};
+        jassert (juce::isPositiveAndBelow (compField, kMixCompFields));
+        return compRanges [static_cast<size_t> (compField)];
+    }
+
+    const MixRange& getMixBusRange (int busField)
+    {
+        // ext/mix_page.c, reverb_fields and delay_fields
+        static const std::array<MixRange, kMixBusFields> busRanges {{ { 0, 9 }, { 2, 100 }, { 0, 100 }, { 0, 100 }, { 0, 100 }, { 0, 100 },
+                                                                     { 0, 10 }, { 0, 120 }, { 0, 6 }, { 0, 6 }, { 0, 100 }, { 0, 209 } }};
+        jassert (juce::isPositiveAndBelow (busField, kMixBusFields));
+        return busRanges [static_cast<size_t> (busField)];
+    }
+
+    int getMixCompOffset (int channelIndex, int compField) { return kMixCompOffset + channelIndex * kMixCompFields + compField; }
+    int getMixBusOffset (int busField) { return kMixBusOffset + busField; }
+    int getMixSendOffset (int channelIndex, bool isDelay) { return (isDelay ? kMixDelaySendOffset : kMixReverbSendOffset) + channelIndex; }
+    int getMixSendPointOffset (int channelIndex) { return kMixSendPointOffset + channelIndex; }
+    int getMixSendRouteOffset (int channelIndex, bool isDelay) { return kMixSendRouteOffset + channelIndex * 4 + (isDelay ? 2 : 0); }
+    int getMixBusRouteOffset (int busRoute) { return kMixBusRouteOffset + busRoute * 2; }
+
+    const std::array<uint8_t, kMixEffectsBytes>& getMixDefaults ()
+    {
+        // mix_fx_init in ext/mix_fx.c
+        static const auto mixDefaults { []
+        {
+            std::array<uint8_t, kMixEffectsBytes> defaults {};
+            auto set = [&defaults] (int offset, int value) { defaults [static_cast<size_t> (offset)] = static_cast<uint8_t> (value & 0xff); };
+            set (0, kMixFormat);
+            const std::array<int, kMixCompFields> compDefaults { 0, 20, 4, 3, 0, 0, 100, 0 };
+            for (auto channelIndex { 0 }; channelIndex <= kChannels; ++channelIndex)
+                for (auto field { 0 }; field < kMixCompFields; ++field)
+                    set (getMixCompOffset (channelIndex, field), compDefaults [static_cast<size_t> (field)]);
+            const std::array<int, kMixBusFields> busDefaults { 1, 25, 20, 80, 40, 50, 5, 45, 3, 2, 80, 0 };
+            for (auto field { 0 }; field < kMixBusFields; ++field)
+                set (getMixBusOffset (field), busDefaults [static_cast<size_t> (field)]);
+            // routes start off, with an amount of 0
+            for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
+                for (const auto isDelay : { false, true })
+                    set (getMixSendRouteOffset (channelIndex, isDelay), kCvSourceOff);
+            for (auto route { 0 }; route < kMixBusRoutes; ++route)
+                set (getMixBusRouteOffset (route), kCvSourceOff);
+            return defaults;
+        } () };
+        return mixDefaults;
+    }
+
     int getFrequencyStep (int centihertz)
     {
         return centihertz > 0 ? getNearestStep (centihertz * (1.0 / kCentihertzPerHz)) : 0;

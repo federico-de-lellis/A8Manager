@@ -61,9 +61,31 @@ namespace ExtendedFirmware
     const auto kTimeLockPulsesMax { 96 };   // 0 is the default, 4
     const auto kTimeLockBeatsMax { 128 };   // 0 is Auto
 
-    // the mix effects are 256 bytes, on lines of 16
+    // the mix effects are 256 bytes, on lines of 16 (ext/mix_fx.h, struct mix_settings, of which 161 bytes are used). when the
+    // first byte is not kMixFormat (ie. all zero), the firmware uses its defaults. an edit writes the defaults, then the change
     const auto kMixEffectsBytes { 256 };
     const auto kMixEffectsLineBytes { 16 };
+    const auto kMixFormat { 1 };
+    const auto kMixSettingsBytes { 161 };
+    // a compressor's settings: one for each channel, and one for the mix
+    enum MixCompField { compRatio, compThreshold, compAttack, compRelease, compDrive, compGain, compMix, compSidechain, kMixCompFields };
+    // the reverb's and the delay's settings
+    enum MixBusField { reverbAlgo, reverbDecay, reverbDamp, reverbLevel, chorusRate, chorusDepth, delayTime, delayFeedback, delayLowCut, delayHighCut, delayLevel, delayTempo, kMixBusFields };
+    // the CV routes of the reverb's and the delay's settings
+    enum MixBusRoute { routeReverbDecay, routeReverbDamp, routeReverbLevel, routeDelayTime, routeDelayFeedback, routeDelayLowCut, routeDelayHighCut, routeDelayLevel,
+                       routeChorusRate, routeChorusDepth, kMixBusRoutes };
+    struct MixRange { int low; int high; };
+    const MixRange& getMixCompRange (int compField);
+    const MixRange& getMixBusRange (int busField);
+    // where each setting is in the bytes. a compressor of channel kChannels is the mix's. a route's amount follows its source
+    int getMixCompOffset (int channelIndex, int compField);
+    int getMixBusOffset (int busField);
+    int getMixSendOffset (int channelIndex, bool isDelay);
+    int getMixSendPointOffset (int channelIndex);
+    int getMixSendRouteOffset (int channelIndex, bool isDelay);
+    int getMixBusRouteOffset (int busRoute);
+    // the bytes the firmware uses when a preset has none, with kMixFormat first
+    const std::array<uint8_t, kMixEffectsBytes>& getMixDefaults ();
 
     // the step nearest a frequency, as the firmware reads one (eq_step_nearest)
     int getFrequencyStep (int centihertz);

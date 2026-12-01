@@ -94,6 +94,13 @@ public:
     bool hasChannelSettings (int channelIndex) const;
     bool hasZoneSettings (int channelIndex, int zoneIndex) const;
     bool hasMixEffects () const;
+    // the mix effects as the firmware uses them: its defaults when the preset has none. a format other than kMixFormat (ie. a
+    // newer one) is used as the defaults too, and is kept as text
+    bool isMixFormatKnown () const;
+    int getMixValue (int offset) const;       // 0 to 255
+    int getMixSignedValue (int offset) const; // -128 to 127, for CV routes
+    // sets a byte, starting from the defaults when the preset has none. when every setting is then a default, there are none again
+    void setMixValue (int offset, int value);
     // the text of what the settings above do not cover, to compare: the mix effects lines and the other lines, or all of
     // the text for a layout that can not be edited
     juce::String getUncoveredText () const;

@@ -179,6 +179,34 @@ namespace
         std::cout << "PASS: zone and channel settings are copied, swapped, and cleared\n";
     }
 
+    void testMixEffects ()
+    {
+        using namespace ExtendedFirmware;
+        // no mix effects bytes: the firmware's defaults
+        ExtendedSettings settings;
+        require (settings.getMixValue (getMixCompOffset (0, compThreshold)) == 20 && settings.getMixValue (getMixBusOffset (reverbDecay)) == 25 &&
+                 settings.getMixSignedValue (getMixBusRouteOffset (routeDelayLevel)) == kCvSourceOff && settings.getMixValue (getMixSendOffset (3, true)) == 0,
+                 "a preset without mix effects should read as the defaults");
+
+        // an edit writes the defaults with it, and going back to the defaults removes the lines
+        settings.setMixValue (getMixCompOffset (0, compRatio), 3);
+        settings.setMixValue (getMixSendOffset (0, false), 30);
+        settings.setMixValue (getMixSendRouteOffset (0, false), 0);
+        settings.setMixValue (getMixSendRouteOffset (0, false) + 1, 50);
+        const auto fixture { ExtendedSettings::fromText (getExtraLines ("prst001.yml")) };
+        require (settings.mixEffects == fixture.mixEffects && settings.problems.isEmpty () && fixture.problems.isEmpty (), "the edits should give the fixture's mix effects bytes");
+        require (settings.toText ().contains ("MixFX1 : 1 3 20 4 3 0 0 100 0 0 20 4 3 0 0 100"), "the mix effects lines were not written: " + settings.toText ());
+        settings.setMixValue (getMixCompOffset (0, compRatio), 0);
+        settings.setMixValue (getMixSendOffset (0, false), 0);
+        settings.setMixValue (getMixSendRouteOffset (0, false), kCvSourceOff);
+        settings.setMixValue (getMixSendRouteOffset (0, false) + 1, 0);
+        require (! settings.hasMixEffects () && settings.toText ().isEmpty (), "the defaults should leave no mix effects lines");
+
+        const auto outOfRange { ExtendedSettings::fromText ("ExtrasFormat : 3\nMixFX1 : 1 20 20 4 3 0 0 100 0 0 20 4 3 0 0 100") };
+        require (outOfRange.problems.size () == 1 && outOfRange.getMixValue (getMixCompOffset (0, compRatio)) == 20, "mix values outside the ranges should be kept, and reported");
+        std::cout << "PASS: the mix effects read as the firmware's defaults, and edits write them\n";
+    }
+
     void testExtensionDetection ()
     {
         const auto card { juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("A8ExtendedTests", "") };
@@ -199,7 +227,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --detect");
+        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --mix | --detect");
         const juce::String selection { argv[1] };
         if (selection == "--frequencies")
             testFrequencies ();
@@ -211,6 +239,8 @@ int main (int argc, char** argv)
             testEditsAndLimits ();
         else if (selection == "--moves")
             testMoves ();
+        else if (selection == "--mix")
+            testMixEffects ();
         else if (selection == "--detect")
             testExtensionDetection ();
         else
