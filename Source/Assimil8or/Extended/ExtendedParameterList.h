@@ -60,6 +60,8 @@ namespace ExtendedParameterList
         // the text the module shows for a value, when it is not the number and its unit (ie. "Shelf" for a Q of 0). the
         // settings give the context, ie. the reverb's algorithm for its Decay
         std::function<juce::String (const juce::var& value, const ExtendedSettings& settings)> getValueText;
+        // the value of a text typed in the units getValueText shows, when they are not the value's (ie. a Q of "2.0")
+        std::function<std::optional<juce::var> (const juce::String& text, const ExtendedSettings& settings)> getValueFromText;
     };
 
     // every parameter, in a fixed order
@@ -70,6 +72,9 @@ namespace ExtendedParameterList
     // the value as the module shows it: labels, a CV route as "1A +0.50", or the number with its unit
     juce::String getText (const Parameter& parameter, const ExtendedSettings& settings, int channelIndex, int zoneIndex);
     juce::String getText (const Parameter& parameter, const juce::var& value, const ExtendedSettings& settings);
+    // a number typed as the module shows it, ie. "1.2k" or "1.2 kHz", "Shelf", "-4.5 dB", "Off". nothing when the text is not
+    // a number of an integer or real parameter. the value is not limited to the parameter's range
+    std::optional<juce::var> getValueFromText (const Parameter& parameter, const juce::String& text, const ExtendedSettings& settings);
 
     // a CV route as a value: { "input": "1A", "amount": 0.5 }
     juce::var makeCvRouteValue (const ExtendedCvRoute& cvRoute);

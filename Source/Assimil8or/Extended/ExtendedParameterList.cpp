@@ -68,6 +68,20 @@ namespace ExtendedParameterList
             return (value < 0.0 ? "-" : "+") + juce::String (std::abs (value), decimalPlaces);
         }
 
+        // the number a text starts with, ignoring a unit after it
+        std::optional<double> getNumber (const juce::String& text)
+        {
+            const auto trimmedText { text.trim () };
+            if (! trimmedText.containsAnyOf ("0123456789"))
+                return {};
+            return trimmedText.getDoubleValue ();
+        }
+
+        bool isWord (const juce::String& text, const juce::String& word)
+        {
+            return text.trim ().equalsIgnoreCase (word);
+        }
+
         // what an editor needs besides the value: its page, its steps, and the text the module shows for it
         void describeForEditors (Parameter& parameter)
         {
@@ -83,6 +97,14 @@ namespace ExtendedParameterList
                 {
                     return ExtendedFirmware::getFrequencyText (getFrequencyStep (value));
                 };
+                // kHz, as the module shows the higher frequencies: "1.2k", "1.2 kHz"
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    const auto number { getNumber (text) };
+                    if (! number.has_value ())
+                        return {};
+                    return text.containsIgnoreCase ("k") ? number.value () * 1000.0 : number.value ();
+                };
             }
             else if (name.endsWith ("Gain") && name.startsWith ("Eq"))
             {
@@ -94,11 +116,35 @@ namespace ExtendedParameterList
             {
                 const auto band { kBandNames.indexOf (name.substring (2).dropLastCharacters (1)) };
                 parameter.getValueText = [band] (const juce::var& value, const ExtendedSettings&) { return ExtendedFirmware::getQText (band, static_cast<int> (value)); };
+                // a Q is typed as the module shows it, 0.50 to 16.0, and is the nearest of its steps. 0, Shelf, or Auto is the band's own shape
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    if (isWord (text, "Shelf") || isWord (text, "Auto"))
+                        return 0;
+                    const auto number { getNumber (text) };
+                    if (! number.has_value ())
+                        return {};
+                    if (number.value () <= 0.0)
+                        return 0;
+                    auto nearestQ { 1 };
+                    for (auto q { 2 }; q <= ExtendedFirmware::kEqQMax; ++q)
+                        if (std::abs (ExtendedFirmware::getQHundredths (q) - number.value () * 100.0) < std::abs (ExtendedFirmware::getQHundredths (nearestQ) - number.value () * 100.0))
+                            nearestQ = q;
+                    return nearestQ;
+                };
             }
             else if (name == "EqHpf")
             {
                 parameter.unit = " Hz";
                 parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("Off") : juce::String (static_cast<int> (value)) + " Hz"; };
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    if (isWord (text, "Off"))
+                        return 0;
+                    if (const auto number { getNumber (text) }; number.has_value ())
+                        return juce::roundToInt (number.value ());
+                    return {};
+                };
             }
             else if (name == "FilterRightOffset")
             {
@@ -118,6 +164,14 @@ namespace ExtendedParameterList
                 {
                     return ExtendedFirmware::getGrainText (field, juce::roundToInt (static_cast<double> (value) * scale));
                 };
+                // the module shows the overlap in grains, ie. 4.00 for 400 %
+                if (field == ExtendedFirmware::grainOverlap)
+                    parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                    {
+                        if (const auto number { getNumber (text) }; number.has_value ())
+                            return juce::roundToInt (number.value () * 100.0);
+                        return {};
+                    };
             }
             else if (name == "TimeLockSpeed")
             {
@@ -135,11 +189,26 @@ namespace ExtendedParameterList
             else if (name == "TimeLockBeats")
             {
                 parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("Auto") : juce::String (static_cast<int> (value)); };
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    if (isWord (text, "Auto"))
+                        return 0;
+                    if (const auto number { getNumber (text) }; number.has_value ())
+                        return juce::roundToInt (number.value ());
+                    return {};
+                };
             }
             else if (name.endsWith ("CompThreshold"))
             {
                 parameter.unit = " dB";
                 parameter.getValueText = [] (const juce::var& value, const ExtendedSettings&) { return static_cast<int> (value) == 0 ? juce::String ("0 dB") : "-" + juce::String (static_cast<int> (value)) + " dB"; };
+                // shown below full scale, so -20 and 20 are the same threshold
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings&) -> std::optional<juce::var>
+                {
+                    if (const auto number { getNumber (text) }; number.has_value ())
+                        return juce::roundToInt (std::abs (number.value ()));
+                    return {};
+                };
             }
             else if (name.endsWith ("CompGain"))
             {
@@ -152,6 +221,16 @@ namespace ExtendedParameterList
                 parameter.getValueText = [] (const juce::var& value, const ExtendedSettings& settings)
                 {
                     return ExtendedFirmware::getReverbDecayText (juce::roundToInt (static_cast<double> (value) * 10.0), settings.getMixValue (ExtendedFirmware::getMixBusOffset (ExtendedFirmware::reverbAlgo)));
+                };
+                // on the gated algorithms, the gate's length in ms
+                parameter.getValueFromText = [] (const juce::String& text, const ExtendedSettings& settings) -> std::optional<juce::var>
+                {
+                    const auto number { getNumber (text) };
+                    if (! number.has_value ())
+                        return {};
+                    if (ExtendedFirmware::isMixAlgoGated (settings.getMixValue (ExtendedFirmware::getMixBusOffset (ExtendedFirmware::reverbAlgo))))
+                        return juce::roundToInt (number.value () / 5.0) / 10.0;
+                    return number.value ();
                 };
             }
             else if (parameter.kind == Kind::integer && (name.endsWith ("Send") || name.endsWith ("Drive") || name.endsWith ("Mix") || name.endsWith ("Damp") || name.endsWith ("Level") ||
@@ -485,6 +564,20 @@ namespace ExtendedParameterList
         }
         jassertfalse;
         return {};
+    }
+
+    std::optional<juce::var> getValueFromText (const Parameter& parameter, const juce::String& text, const ExtendedSettings& settings)
+    {
+        if (parameter.kind != Kind::integer && parameter.kind != Kind::real)
+            return {};
+        if (parameter.getValueFromText != nullptr)
+            return parameter.getValueFromText (text, settings);
+        const auto number { getNumber (text) };
+        if (! number.has_value ())
+            return {};
+        if (parameter.kind == Kind::integer)
+            return juce::roundToInt (number.value ());
+        return number.value ();
     }
 
     juce::var makeCvRouteValue (const ExtendedCvRoute& cvRoute)

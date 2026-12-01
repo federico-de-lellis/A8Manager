@@ -292,6 +292,32 @@ namespace
                  textOf (Scope::channel, "EqLowFreqCv", makeCvRouteValue ({ 0, 50 })) == "1A +0.50" && textOf (Scope::preset, "MixDelayLevelCv", makeCvRouteValue ({})) == "Off +1.00",
                  "parameter texts should be as the module shows them");
 
+        // typed values, in the units the module shows
+        auto valueOf = [&defaults] (Scope scope, const char* name, const char* text) { return getValueFromText (*findParameter (scope, name), text, defaults); };
+        require (valueOf (Scope::channel, "EqLowFreq", "1.2k") == juce::var (1200.0) && valueOf (Scope::channel, "FilterCutoff", "2.5 kHz") == juce::var (2500.0) &&
+                 valueOf (Scope::channel, "EqLowFreq", "150.4 Hz") == juce::var (150.4) && ! valueOf (Scope::channel, "EqLowFreq", "abc").has_value () &&
+                 valueOf (Scope::channel, "EqMidQ", "Auto") == juce::var (0) && valueOf (Scope::channel, "EqMidQ", "1.00") == juce::var (9) && valueOf (Scope::channel, "EqMidQ", "16") == juce::var (41) &&
+                 valueOf (Scope::channel, "EqMidQ", "0.1") == juce::var (1) && valueOf (Scope::channel, "EqHpf", "Off") == juce::var (0) && valueOf (Scope::channel, "EqHpf", "80 Hz") == juce::var (80) &&
+                 valueOf (Scope::channel, "EqMidGain", "-4.5 dB") == juce::var (-4.5) && valueOf (Scope::channel, "GrainOverlap", "4.00 grains") == juce::var (400) &&
+                 valueOf (Scope::zone, "TimeLockBeats", "auto") == juce::var (0) && valueOf (Scope::channel, "CompThreshold", "-20 dB") == juce::var (20) &&
+                 valueOf (Scope::preset, "MixReverbDecay", "2.5 s") == juce::var (2.5) && ! valueOf (Scope::channel, "FilterType", "1").has_value (),
+                 "typed values should read as the module shows them");
+        auto gated { defaults };
+        gated.setMixValue (getMixBusOffset (reverbAlgo), kMixAlgoGated);
+        require (getValueFromText (*findParameter (Scope::preset, "MixReverbDecay"), "125 ms", gated) == juce::var (2.5), "a gate's length should read back as its Decay");
+        // every number shown reads back as a value shown the same (0 and 4 PPQN are the same to the module)
+        for (const auto& parameter : getParameters ())
+            if (parameter.kind == Kind::integer || parameter.kind == Kind::real)
+                for (const auto& value : { parameter.minimum, parameter.maximum })
+                {
+                    auto settings { defaults };
+                    parameter.setValue (settings, 0, 0, value);
+                    const auto shownText { getText (parameter, settings, 0, 0) };
+                    const auto readBack { getValueFromText (parameter, shownText, settings) };
+                    require (readBack.has_value () && getText (parameter, readBack.value (), settings) == shownText,
+                             parameter.name + " shown as " + shownText + " does not read back as the same value");
+                }
+
         // a zone edited while it follows its channel takes a copy of the channel's EQ or filter first
         auto settings { ExtendedSettings::fromText (getExtraLines ("prst001.yml")) };
         settings.takeChannelEq (0, 2);
