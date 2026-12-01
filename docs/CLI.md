@@ -14,6 +14,7 @@ It uses the application's own code. Presets are read and written by `Assimil8orP
 - [MIDI setups](#midi-setups)
 - [Validating and cleaning a card](#validating-and-cleaning-a-card)
 - [Copying to the card](#copying-to-the-card)
+- [Extended firmware](#extended-firmware)
 - [Typical tasks](#typical-tasks)
 
 ## Building
@@ -48,6 +49,7 @@ To build and run its tests as well, add `-DA8MANAGER_BUILD_TESTS=ON`, then run `
 | `--dry-run` | Do everything except change files, and report what would change, with a text diff of each preset. |
 | `--verbose` | More detail: text diffs, parameter descriptions, log lines. |
 | `--quiet` | Print only warnings and errors. |
+| `--firmware auto\|stock\|extended` | Whether presets are for the extended firmware (Tallent Edition). `auto`, the default, treats a preset as one for it when it has its settings, or when its card has the firmware's `ext-*.bin`. See [Extended firmware](#extended-firmware). |
 
 ### Exit codes
 
@@ -124,6 +126,7 @@ The error codes are `INTERNAL`, `USAGE`, `NOT_FOUND`, `INVALID_VALUE`, `VALUE_OU
 
 Every preset, channel, and zone parameter, with:
 - its type;
+- `firmware`: `stock`, or `extended` for the settings of the [extended firmware](#extended-firmware);
 - its default and its range, which come from the application's Default, Min, and Max presets;
 - its value labels and allowed CV inputs;
 - its description from the application's tool tips.
@@ -382,6 +385,33 @@ The card must be under `/Volumes` unless `--allow-any-dest` is given. The two fo
 ```sh
 a8cli sync ~/Assimil8or/Card "/Volumes/NO NAME" --dry-run
 a8cli sync ~/Assimil8or/Card "/Volumes/NO NAME" --yes --no-index
+```
+
+## Extended firmware
+
+The [extended firmware](https://github.com/brandon-tallent/assimil8or-extended-firmware) (Tallent Edition) adds an EQ, a multimode filter, grain mode, Time Lock, and mix effects to the Assimil8or. It saves their settings as lines at the end of the preset file, which stock firmware ignores. [ExtendedFirmware.md](ExtendedFirmware.md) describes the lines.
+
+A8Manager and `a8cli` keep these lines when they save a preset, for either firmware. `a8cli` also reads and edits them as parameters, in the units the module shows. `params list` lists them with `"firmware": "extended"`.
+
+| Scope | Parameters |
+|---|---|
+| channel and zone | `EqOn`, `EqHpf` (Hz, 0 for off), `EqLowFreq`, `EqLowGain`, `EqLowQ`, the same for `Mid` and `High` (Hz, dB, Q 0 to 41), the CV routes `EqLowFreqCv` to `EqHpfCv`; `FilterType`, `FilterCutoff` (Hz), `FilterResonance`, `FilterExtra`, the CV routes `FilterCutoffCv` to `FilterTypeCv`, `FilterRightOffset` (cents) |
+| zone | `EqOwn` and `FilterOwn`: the zone has an EQ or a filter of its own. Without it, the zone's Eq and Filter values are not saved. `TimeLockBeats` (0 for Auto) |
+| channel | `GrainOn`, `GrainSize` (ms), `GrainOverlap`, `GrainSpray`, `GrainDetune`, `GrainOctave`, `GrainReverse`, `GrainPan`, `GrainShape`, `GrainScan`, `GrainSlide`, `GrainSkew`, and their CV routes `GrainSizeCv` to `GrainPanCv`; `TimeLockOn`, `TimeLockTempo`, `TimeLockSpeed` (%), `TimeLockClockInput`, `TimeLockClockPulses` |
+
+CV routes are `cvInputAndAmount` values, as stock ones: `"1A 0.5"`. An amount of 1.00 is the firmware's 100.
+
+- **Steps.** Frequencies are steps of 1/120 octave, saved as the firmware saves them: `EqLowFreq 800` is saved as 798, with a warning. Gains are steps of 0.1 dB.
+- **Limits.** Values the firmware would limit are limited when saved, with a warning. The Low and High bands allow 10 dB as a shelf (Q 0), 18 dB as a bell.
+- **Which presets.** Extended settings can be set in a preset that already has them, or that is on a card with the firmware's `ext-*.bin`. Otherwise `--firmware extended` is needed, and `--firmware stock` refuses them.
+- **Formats.** The firmware's lines have had 3 layouts. Older ones are read, and an edit writes the current one. A newer layout than A8Manager knows is kept as it is, and its settings can not be edited.
+- **Kept as text.** The mix effects lines, and lines A8Manager does not know, are kept as they are. `preset show` lists them under `otherExtraLines`, and `preset diff` compares them as text, under `extraLines`.
+
+```sh
+a8cli preset show Card/Drums/prst001.yml                          # stock and extended settings
+a8cli preset set Card/Drums/prst001.yml channel.1.EqOn On channel.1.EqLowGain 3 channel.1.FilterType "LP 24" channel.1.FilterCutoff 2000
+a8cli preset apply Card/Drums/prst001.yml --patch - <<< '{ "channel.1.zone.2.EqOwn": "On", "channel.1.zone.2.EqMidGain": -6 }'
+a8cli --firmware extended preset set prst005.yml channel.3.GrainOn On  # a preset that does not use the firmware yet
 ```
 
 ## Typical tasks

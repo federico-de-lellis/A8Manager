@@ -88,18 +88,21 @@ namespace
         const auto result { Cli::ParamsCommands::list ({}) };
         require (result.isOk (), "params list failed");
         const auto parameterList { result.data ["parameters"] };
-        auto countScope = [&parameterList] (const juce::String& scope)
+        auto countScope = [&parameterList] (const juce::String& scope, const juce::String& firmware)
         {
             auto count { 0 };
             for (const auto& parameter : *parameterList.getArray ())
-                if (parameter ["scope"].toString () == scope)
+                if (parameter ["scope"].toString () == scope && parameter ["firmware"].toString () == firmware)
                     ++count;
             return count;
         };
         // the counts of the keys in ParameterNames.h
-        require (countScope ("preset") == 11, "expected 11 preset parameters, got " + juce::String (countScope ("preset")));
-        require (countScope ("channel") == 40, "expected 40 channel parameters, got " + juce::String (countScope ("channel")));
-        require (countScope ("zone") == 9, "expected 9 zone parameters, got " + juce::String (countScope ("zone")));
+        require (countScope ("preset", "stock") == 11, "expected 11 preset parameters, got " + juce::String (countScope ("preset", "stock")));
+        require (countScope ("channel", "stock") == 40, "expected 40 channel parameters, got " + juce::String (countScope ("channel", "stock")));
+        require (countScope ("zone", "stock") == 9, "expected 9 zone parameters, got " + juce::String (countScope ("zone", "stock")));
+        // and the extended firmware's settings: EQ, filter, grain, and Time Lock
+        require (countScope ("preset", "extended") == 0 && countScope ("channel", "extended") == 52 && countScope ("zone", "extended") == 30,
+                 "expected 52 extended channel and 30 extended zone parameters, got " + juce::String (countScope ("channel", "extended")) + " and " + juce::String (countScope ("zone", "extended")));
     }
 
     void testParamsListRangesComeFromParameterPresets ()
@@ -606,6 +609,131 @@ namespace
         for (const auto& difference : *compared.data ["differences"].getArray ())
             extraLinesDiffer = extraLinesDiffer || difference ["path"].toString () == Cli::PresetEdits::kExtraLinesPath;
         require (compared.isOk () && extraLinesDiffer, "preset diff should compare the extra lines");
+    }
+
+    ////////////////////////////////////////////////////////////////////
+    // extended firmware settings
+    ////////////////////////////////////////////////////////////////////
+    Cli::WriteOptions firmwareWriteOptions (Cli::Firmware firmware)
+    {
+        auto options { writeOptions () };
+        options.firmware = firmware;
+        return options;
+    }
+
+    juce::StringArray readExtraLines (juce::File presetFile)
+    {
+        juce::StringArray lines;
+        presetFile.readLines (lines);
+        lines.removeEmptyStrings ();
+        const auto firstExtraLine { lines.indexOf ("  ExtrasFormat : 3") };
+        juce::StringArray extraLines;
+        for (auto lineIndex { std::max (0, firstExtraLine) }; firstExtraLine >= 0 && lineIndex < lines.size (); ++lineIndex)
+            extraLines.add (lines [lineIndex].trim ());
+        return extraLines;
+    }
+
+    void testExtendedParams ()
+    {
+        const auto parameterList { Cli::ParamsCommands::list ({}).data ["parameters"] };
+        const auto eqLowGain { findParameter (parameterList, "channel", "EqLowGain") };
+        require (eqLowGain != nullptr && (*eqLowGain) ["firmware"] == "extended" && juce::exactlyEqual (static_cast<double> ((*eqLowGain) ["min"]), -18.0) &&
+                 juce::exactlyEqual (static_cast<double> ((*eqLowGain) ["max"]), 18.0) && juce::exactlyEqual (static_cast<double> ((*eqLowGain) ["default"]), 0.0) &&
+                 (*eqLowGain) ["description"].toString ().contains ("extended firmware"), "EqLowGain is not described as an extended firmware parameter");
+        const auto filterType { findParameter (parameterList, "zone", "FilterType") };
+        require (filterType != nullptr && (*filterType) ["labels"].size () == 11 && (*filterType) ["labels"][1] == "LP 24", "FilterType should have the 11 filter types");
+        const auto pitch { findParameter (parameterList, "channel", "Pitch") };
+        require (pitch != nullptr && (*pitch) ["firmware"] == "stock", "stock parameters should say so");
+    }
+
+    void testExtendedShow ()
+    {
+        Cli::PresetCommands::ShowArgs showArgs;
+        showArgs.presetFile = getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml");
+        const auto shown { Cli::PresetCommands::show (showArgs) };
+        require (shown.isOk () && static_cast<bool> (shown.data ["extendedFirmware"]), "preset show failed, or did not see the extended firmware settings");
+        const auto& firstChannel { shown.data ["channels"][0] };
+        require (static_cast<bool> (firstChannel ["parameters"]["EqOn"]) && juce::exactlyEqual (static_cast<double> (firstChannel ["parameters"]["EqMidGain"]), -4.5) &&
+                 juce::exactlyEqual (static_cast<double> (firstChannel ["parameters"]["FilterCutoff"]), 798.0) && firstChannel ["parameters"]["EqMidFreqCv"]["input"] == "1A" &&
+                 ! firstChannel ["parameters"].hasProperty ("EqLowFreq"), "channel 1's extended settings are not shown as they are in the file: " + juce::JSON::toString (firstChannel ["parameters"]));
+        require (static_cast<bool> (firstChannel ["zones"][1]["parameters"]["EqOwn"]) && juce::exactlyEqual (static_cast<double> (firstChannel ["zones"][1]["parameters"]["EqMidGain"]), 6.0),
+                 "zone 2's own EQ is not shown");
+        require (shown.data ["otherExtraLines"].size () == 10 && shown.data ["otherExtraLines"][0].toString ().startsWith ("MixFX1 :"), "only the mix effects lines should be other extra lines");
+
+        // with --all, a stock preset does not list extended settings at their defaults
+        showArgs.presetFile = getTestDataFolder ().getChildFile ("TestPreset/prst002.yml");
+        showArgs.includeDefaults = true;
+        const auto stockShown { Cli::PresetCommands::show (showArgs) };
+        require (stockShown.isOk () && ! static_cast<bool> (stockShown.data ["extendedFirmware"]) && ! stockShown.data ["channels"][0]["parameters"].hasProperty ("EqOn"),
+                 "a stock preset should not list extended settings");
+        showArgs.firmware = Cli::Firmware::extended;
+        require (Cli::PresetCommands::show (showArgs).data ["channels"][0]["parameters"].hasProperty ("EqOn"), "with --firmware extended, --all lists the extended settings too");
+    }
+
+    void testExtendedEdits ()
+    {
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("ExtendedFirmware") };
+
+        // an edit writes the lines the firmware writes, in format 3
+        const auto formatTwo { folder.getChildFile ("prst002.yml") };
+        const auto edited { Cli::PresetCommands::set ({ formatTwo, { { "channel.1.EqLowGain", "-4.5" } }, writeOptions () }) };
+        require (edited.isOk () && edited.changes.size () == 1 && edited.changes [0].fields.size () == 1, "setting EqLowGain failed: " + edited.errorMessage);
+        require (readExtraLines (formatTwo) == juce::StringArray { "ExtrasFormat : 3", "EQ1 : 1 0 150 -45 0 1000 0 0 10021 0 0", "FILT1 : 2 2505 20 50", "Grain1 : 1 600 400 20 0 0 0 50 100 100 0 0" },
+                 "unexpected lines: " + readExtraLines (formatTwo).joinIntoString (" | "));
+
+        // frequencies are steps, values outside a zone's own EQ are not saved
+        const auto full { folder.getChildFile ("prst001.yml") };
+        const auto originalText { readFile (full) };
+        const auto snapped { Cli::PresetCommands::set ({ full, { { "channel.1.EqLowFreq", "800" }, { "channel.1.zone.3.EqMidGain", "3" } }, writeOptions () }) };
+        require (snapped.isOk () && snapped.warnings.size () == 2 && snapped.warnings [0].contains ("800.0 is saved as 798.0") && snapped.warnings [1].contains ("set EqOwn On too"),
+                 "expected warnings about the frequency step and the zone's EQ: " + snapped.warnings.joinIntoString ("; "));
+        require (readExtraLines (full).contains ("EQ1 : 1 80 798 30 0 1000 -45 12 10021 0 0") && ! readFile (full).contains ("EQ1Z3"), "the edit was not written as expected");
+
+        // a patch can give a zone its own EQ, and reset puts a value back
+        const auto applied { Cli::PresetCommands::apply ({ full, juce::JSON::parse (R"({ "channel.1.zone.3.EqOwn": "On", "channel.1.zone.3.EqMidGain": 3, "channel.2.GrainOn": true })"), writeOptions () }) };
+        require (applied.isOk (), "apply failed: " + applied.errorMessage);
+        const auto lines { readExtraLines (full) };
+        require (lines.indexOf ("EQ1Z3 : 0 0 150 0 0 1000 30 0 10021 0 0") == lines.indexOf ("EQ1Z2 : 1 0 150 0 0 1000 60 0 10021 0 0") + 1 && lines.contains ("Grain2 : 1 600 400 20 0 0 0 50 100 100 0 0"),
+                 "the zone's own EQ is not written after zone 2's: " + lines.joinIntoString (" | "));
+        // (A8Manager does not end the file with a new line)
+        require (Cli::PresetCommands::reset ({ full, { "channel.1.EqLowFreq", "channel.1.zone.3.EqOwn", "channel.2.GrainOn" }, writeOptions () }).isOk () && readFile (full) == originalText.trimEnd (),
+                 "resetting the edits should give the original file back");
+
+        // setting a value it already has changes nothing
+        const auto unchanged { Cli::PresetCommands::set ({ full, { { "channel.1.EqHpf", "80" } }, writeOptions () }) };
+        require (unchanged.isOk () && unchanged.changes.empty () && readFile (full) == originalText.trimEnd (), "setting the current value should change nothing");
+
+        // a stock preset, on a card without the extension, needs --firmware extended
+        const auto stockPreset { fixture.data.getChildFile ("TestPreset/prst002.yml") };
+        const auto stockText { readFile (stockPreset) };
+        const auto refused { Cli::PresetCommands::set ({ stockPreset, { { "channel.1.EqOn", "On" } }, writeOptions () }) };
+        require (refused.errorCode == Cli::ErrorCode::refused && refused.errorMessage.contains ("--firmware extended") && readFile (stockPreset) == stockText, "an extended setting in a stock preset should be refused");
+        require (Cli::PresetCommands::set ({ stockPreset, { { "channel.1.EqOn", "On" } }, firmwareWriteOptions (Cli::Firmware::stock) }).errorCode == Cli::ErrorCode::refused, "--firmware stock should refuse extended settings");
+        require (fixture.data.getChildFile ("ext-0123456789abcdef.bin").replaceWithText ("x"), "could not write the extension");
+        require (Cli::PresetCommands::set ({ stockPreset, { { "channel.1.EqOn", "On" } }, writeOptions () }).isOk () && readFile (stockPreset).contains ("  EQ1 : 1 0 150 0 0 1000 0 0 10021 0 0"),
+                 "on a card with the extension, an extended setting should be allowed");
+        require (Cli::PresetCommands::set ({ full, { { "channel.1.EqOn", "Off" } }, firmwareWriteOptions (Cli::Firmware::stock) }).errorCode == Cli::ErrorCode::refused, "--firmware stock should refuse extended settings");
+
+        // lines in a newer layout are kept, but can not be edited
+        const auto newer { folder.getChildFile ("prst005.yml") };
+        require (newer.replaceWithText ("Preset 5 :\r\n  Name : Newer\r\n  ExtrasFormat : 4\r\n  EQ1 : 1 2 3\r\n"), "could not write the newer preset");
+        const auto newerText { readFile (newer) };
+        require (Cli::PresetCommands::set ({ newer, { { "channel.1.EqOn", "On" } }, writeOptions () }).errorCode == Cli::ErrorCode::refused, "a newer layout should not be edited");
+        require (Cli::PresetCommands::set ({ newer, { { "Name", "Renamed" } }, writeOptions () }).isOk () && readFile (newer) == newerText.replace ("Newer", "Renamed").trimEnd (),
+                 "stock edits of a preset with a newer layout should keep its lines");
+    }
+
+    void testExtendedFrontEnd ()
+    {
+        const auto presetPath { getTestDataFolder ().getChildFile ("TestPreset/prst002.yml").getFullPathName () };
+        require (runCli ({ "preset", "set", presetPath, "channel.1.EqOn", "On", "--dry-run" }).exitCode == 6, "an extended setting in a stock preset should be refused (exit 6)");
+        const auto dryRun { runCli ({ "--firmware", "extended", "preset", "set", presetPath, "channel.1.EqOn", "On", "--dry-run" }) };
+        require (dryRun.exitCode == 0 && dryRun.out.contains ("+   EQ1 : 1 0 150 0 0 1000 0 0 10021 0 0"), "--firmware extended should allow it: " + dryRun.out + dryRun.err);
+        require (runCli ({ "--firmware=bogus", "preset", "list", presetPath }).exitCode == 2, "--firmware should only take auto, stock, or extended");
+        const auto shown { runCli ({ "preset", "show", getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml").getFullPathName () }) };
+        require (shown.out.contains ("EqMidGain: -4.5") && shown.out.contains ("FilterType: LP 24") && shown.out.contains ("Other extra lines (kept as they are):\n  MixFX1"),
+                 "preset show should list the extended settings, then the mix effects lines: " + shown.out);
     }
 
     ////////////////////////////////////////////////////////////////////
@@ -1475,6 +1603,11 @@ int main (int argc, char** argv)
                                        { "extra lines are kept", testExtraLinesAreKept },
                                        { "values that can not be saved are protected", testValuesThatCanNotBeSavedAreProtected },
                                        { "front end editing", testFrontEndEditing } });
+        else if (selection == "--extended")
+            runTests ("extended firmware", { { "extended params", testExtendedParams },
+                                             { "extended show", testExtendedShow },
+                                             { "extended edits", testExtendedEdits },
+                                             { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--preset-files")
             runTests ("preset files", { { "create", testCreate },
                                         { "copy to another folder with samples", testCopyToAnotherFolderWithSamples },

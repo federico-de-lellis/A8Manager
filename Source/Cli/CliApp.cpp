@@ -1,5 +1,6 @@
 #include "CliApp.h"
 #include "CliText.h"
+#include "Commands/ExtendedParameters.h"
 #include "Commands/FileOps.h"
 #include <unistd.h>
 
@@ -21,7 +22,7 @@ namespace Cli
 
     void CliApp::printUsage (std::ostream& stream)
     {
-        writeLine (stream, "usage: " + kToolName + " <command> [arguments] [--json] [--dry-run] [--verbose] [--quiet]");
+        writeLine (stream, "usage: " + kToolName + " <command> [arguments] [--json] [--dry-run] [--verbose] [--quiet] [--firmware auto|stock|extended]");
         writeLine (stream, "");
         writeLine (stream, "commands:");
         // grouped by noun, in the order the nouns first appear
@@ -41,6 +42,8 @@ namespace Cli
         writeLine (stream, "  --dry-run   show what a command would change, without changing anything");
         writeLine (stream, "  --verbose   more detail, including file diffs and log lines");
         writeLine (stream, "  --quiet     print nothing but warnings and errors");
+        writeLine (stream, "  --firmware  auto (the default), stock, or extended: whether presets are for the extended firmware (Tallent Edition).");
+        writeLine (stream, "              auto treats a preset as one for it when it has its settings, or its card has the firmware's ext-*.bin");
         writeLine (stream, "");
         writeLine (stream, "run '" + kToolName + " <command> --help' for a command's arguments");
     }
@@ -87,9 +90,19 @@ namespace Cli
         auto wantsHelp { false };
         juce::StringArray commandArgs;
         auto endOfOptions { false };
-        for (const auto& arg : args)
+        juce::String globalOptionError;
+        for (auto argIndex { 0 }; argIndex < args.size (); ++argIndex)
         {
-            if (! endOfOptions && arg == "--json")
+            const auto& arg { args [argIndex] };
+            if (! endOfOptions && (arg == "--firmware" || arg.startsWith ("--firmware=")))
+            {
+                const auto firmwareName { arg.containsChar ('=') ? arg.fromFirstOccurrenceOf ("=", false, false) : argIndex + 1 < args.size () ? args [++argIndex] : juce::String () };
+                if (const auto firmware { ExtendedParameters::getFirmwareFromName (firmwareName) }; firmware.has_value ())
+                    globalOptions.firmware = firmware.value ();
+                else
+                    globalOptionError = "--firmware must be auto, stock, or extended, not '" + firmwareName + "'";
+            }
+            else if (! endOfOptions && arg == "--json")
                 globalOptions.json = true;
             else if (! endOfOptions && arg == "--dry-run")
                 globalOptions.dryRun = true;
@@ -107,6 +120,11 @@ namespace Cli
             }
         }
         verboseLogging = globalOptions.verbose;
+        if (globalOptionError.isNotEmpty ())
+        {
+            printResult (usageError (kToolName, globalOptionError), nullptr, globalOptions, out, err);
+            return getExitCode (ErrorCode::usage);
+        }
 
         if (commandArgs.isEmpty ())
         {

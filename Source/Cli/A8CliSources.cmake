@@ -51,6 +51,8 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.h
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.cpp
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.h
+    ${A8CLI_SOURCE_DIR}/Commands/ExtendedParameters.cpp
+    ${A8CLI_SOURCE_DIR}/Commands/ExtendedParameters.h
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.cpp
     ${A8CLI_SOURCE_DIR}/Commands/FileOps.h
     ${A8CLI_SOURCE_DIR}/Commands/MidiCommands.cpp

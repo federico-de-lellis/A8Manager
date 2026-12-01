@@ -1,8 +1,10 @@
 #include "PresetCommands.h"
+#include "ExtendedParameters.h"
 #include "ParameterSchema.h"
 #include "PresetFiles.h"
 #include "PresetEdits.h"
 #include "Assimil8or/FileTypeHelpers.h"
+#include "Assimil8or/Extended/ExtendedSettings.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 
 namespace Cli
@@ -11,7 +13,7 @@ namespace Cli
     {
         namespace
         {
-            juce::var getParameterValues (ParameterScope scope, juce::ValueTree sectionVT, bool includeDefaults)
+            juce::var getParameterValues (ParameterScope scope, juce::ValueTree sectionVT, bool includeDefaults, bool includeExtendedDefaults)
             {
                 VarObject parameterValues;
                 for (const auto& parameterInfo : ParameterSchema::getParameters ())
@@ -21,7 +23,7 @@ namespace Cli
                     const auto value { parameterInfo.getValue (sectionVT) };
                     // the name is always written to the preset file, so it is always reported
                     const auto isName { scope == ParameterScope::preset && parameterInfo.name == "Name" };
-                    if (includeDefaults || isName || ! ParameterSchema::isDefaultValue (parameterInfo, value))
+                    if ((parameterInfo.isExtended ? includeExtendedDefaults : includeDefaults) || isName || ! ParameterSchema::isDefaultValue (parameterInfo, value))
                         parameterValues.set (parameterInfo.name, value);
                 }
                 return parameterValues;
@@ -47,34 +49,36 @@ namespace Cli
             }
         }
 
-        juce::var getPresetData (juce::ValueTree presetVT, bool includeDefaults, std::optional<int> onlyChannel)
+        juce::var getPresetData (juce::ValueTree presetVT, bool includeDefaults, std::optional<int> onlyChannel, bool includeExtendedDefaults)
         {
             PresetProperties presetProperties (presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+            // channels and zones with extended firmware settings are reported, also when they are not used otherwise
+            const auto extendedSettings { ExtendedSettings::fromPreset (presetVT) };
             juce::Array<juce::var> channelList;
-            presetProperties.forEachChannel ([includeDefaults, onlyChannel, &channelList] (juce::ValueTree channelVT, int channelIndex)
+            presetProperties.forEachChannel ([includeDefaults, includeExtendedDefaults, onlyChannel, &extendedSettings, &channelList] (juce::ValueTree channelVT, int channelIndex)
             {
                 const auto channelNumber { channelIndex + 1 };
                 if (onlyChannel.has_value () && onlyChannel.value () != channelNumber)
                     return true;
-                if (! includeDefaults && ! onlyChannel.has_value () && ! PresetFiles::isChannelWritten (channelVT))
+                if (! includeDefaults && ! onlyChannel.has_value () && ! PresetFiles::isChannelWritten (channelVT) && ! extendedSettings.hasChannelSettings (channelIndex))
                     return true;
 
                 ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
                 juce::Array<juce::var> zoneList;
-                channelProperties.forEachZone ([includeDefaults, &zoneList] (juce::ValueTree zoneVT, int zoneIndex)
+                channelProperties.forEachZone ([includeDefaults, includeExtendedDefaults, channelIndex, &extendedSettings, &zoneList] (juce::ValueTree zoneVT, int zoneIndex)
                 {
-                    if (includeDefaults || PresetFiles::isZoneUsed (zoneVT))
+                    if (includeDefaults || PresetFiles::isZoneUsed (zoneVT) || extendedSettings.hasZoneSettings (channelIndex, zoneIndex))
                         zoneList.add (VarObject ().set ("zone", zoneIndex + 1)
-                                                  .set ("parameters", getParameterValues (ParameterScope::zone, zoneVT, includeDefaults)));
+                                                  .set ("parameters", getParameterValues (ParameterScope::zone, zoneVT, includeDefaults, includeExtendedDefaults)));
                     return true;
                 });
                 channelList.add (VarObject ().set ("channel", channelNumber)
-                                             .set ("parameters", getParameterValues (ParameterScope::channel, channelVT, includeDefaults))
+                                             .set ("parameters", getParameterValues (ParameterScope::channel, channelVT, includeDefaults, includeExtendedDefaults))
                                              .set ("zones", zoneList));
                 return true;
             });
 
-            return VarObject ().set ("parameters", getParameterValues (ParameterScope::preset, presetVT, includeDefaults))
+            return VarObject ().set ("parameters", getParameterValues (ParameterScope::preset, presetVT, includeDefaults, includeExtendedDefaults))
                                .set ("channels", channelList);
         }
 
@@ -145,7 +149,8 @@ namespace Cli
                                                VarObject ().set ("channel", args.channel.value ()).set ("min", 1).set ("max", kNumChannels));
 
             const auto loadedPreset { PresetFiles::load (args.presetFile) };
-            auto presetData { getPresetData (loadedPreset.presetVT, args.includeDefaults, args.channel) };
+            const auto isExtendedFirmware { ExtendedParameters::isExtendedFirmware (args.firmware, args.presetFile, loadedPreset.presetVT) };
+            auto presetData { getPresetData (loadedPreset.presetVT, args.includeDefaults, args.channel, args.includeDefaults && isExtendedFirmware) };
             PresetProperties presetProperties (loadedPreset.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
             VarObject resultData;
             resultData.set ("file", args.presetFile.getFullPathName ())
@@ -153,7 +158,9 @@ namespace Cli
                       .set ("id", presetProperties.getId ())
                       .set ("parseErrors", PresetFiles::getParseErrorList (loadedPreset))
                       .set ("parameters", presetData ["parameters"])
+                      .set ("extendedFirmware", isExtendedFirmware)
                       .set ("extraLines", juce::var (juce::StringArray::fromLines (presetProperties.getExtraLines ())))
+                      .set ("otherExtraLines", juce::var (juce::StringArray::fromLines (ExtendedSettings::fromPreset (loadedPreset.presetVT).getUncoveredText ())))
                       .set ("channels", presetData ["channels"]);
 
             auto result { CommandResult::success (commandName, resultData) };

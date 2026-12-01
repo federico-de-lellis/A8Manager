@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include <iostream>
 #include "Commands/CommandResult.h"
+#include "Commands/ParameterSchema.h"
 
 // the command line front end: turns arguments into a call to the command layer, then prints the result as text or JSON.
 // output goes through the given streams, so the whole front end can be run from tests
@@ -24,6 +25,7 @@ namespace Cli
         bool dryRun { false };
         bool verbose { false };
         bool quiet { false };
+        Firmware firmware { Firmware::automatic };
     };
 
     class CliApp

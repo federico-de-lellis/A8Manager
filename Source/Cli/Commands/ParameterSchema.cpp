@@ -1,5 +1,6 @@
 #include "ParameterSchema.h"
 #include "CommandResult.h"
+#include "ExtendedParameters.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 #include "GUI/Assimil8or/Editor/ParameterToolTipData.h"
@@ -185,6 +186,7 @@ namespace Cli
             add ("SampleEnd", ZP::SampleEndPropertyId, zoneScope, ParameterType::sampleOffset, makeGetter (&ZP::getSampleEnd), makeSetter (&ZP::setSampleEnd));
             add ("Side", ZP::SidePropertyId, zoneScope, ParameterType::enumeration, makeGetter (&ZP::getSide), makeSetter (&ZP::setSide), { "Left", "Right" });
 
+            ExtendedParameters::addParameters (parameterList);
             return parameterList;
         }
 
@@ -316,11 +318,15 @@ namespace Cli
 
         juce::var getMinimum (const ParameterInfo& parameterInfo)
         {
+            if (parameterInfo.isExtended)
+                return parameterInfo.minimum;
             return getRangeValue (parameterInfo, ParameterPresetListProperties::MinParameterPresetType);
         }
 
         juce::var getMaximum (const ParameterInfo& parameterInfo)
         {
+            if (parameterInfo.isExtended)
+                return parameterInfo.maximum;
             return getRangeValue (parameterInfo, ParameterPresetListProperties::MaxParameterPresetType);
         }
 
@@ -337,6 +343,8 @@ namespace Cli
 
         juce::String getDescription (const ParameterInfo& parameterInfo)
         {
+            if (parameterInfo.isExtended)
+                return parameterInfo.description;
             static const juce::var toolTips { loadToolTips () };
             const auto section { getScopeName (parameterInfo.scope).substring (0, 1).toUpperCase () + getScopeName (parameterInfo.scope).substring (1) };
             return toolTips [juce::Identifier (section + "." + parameterInfo.name)].toString ();
@@ -384,6 +392,7 @@ namespace Cli
             description.set ("name", parameterInfo.name)
                        .set ("scope", getScopeName (parameterInfo.scope))
                        .set ("type", getTypeName (parameterInfo.type))
+                       .set ("firmware", parameterInfo.isExtended ? "extended" : "stock")
                        .set ("default", getDefaultValue (parameterInfo))
                        .set ("min", getMinimum (parameterInfo))
                        .set ("max", getMaximum (parameterInfo));
