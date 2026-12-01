@@ -725,15 +725,8 @@ void Assimil8orEditorComponent::explodeChannel (int channelIndex, int explodeCou
     // clone channelIndex into explodeCount-1 subsequent channels
     for (auto destinationChannelIndex { channelIndex + 1 }; destinationChannelIndex < channelIndex + explodeCount; ++destinationChannelIndex)
     {
-        auto& destChannelProperties { channelProperties [static_cast<size_t> (destinationChannelIndex)] };
-        destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
-
-        channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-        {
-            ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-            destZoneProperties.copyFrom (zonePropertiesVT, false);
-            return true;
-        });
+        editManager->cloneChannelSettings (channelIndex, destinationChannelIndex);
+        editManager->cloneChannelZones (channelIndex, destinationChannelIndex);
     }
     // set sample/loop points for channelIndex and explodeCount-1 subsequent channels to sequential slice size pieces
     SampleManagerProperties sampleManagerProperties (runtimeRootProperties.getValueTree (), SampleManagerProperties::WrapperType::client, SampleManagerProperties::EnableCallbacks::no);
