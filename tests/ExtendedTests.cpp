@@ -1,0 +1,199 @@
+#include "Assimil8or/Extended/ExtendedSettings.h"
+#include "Assimil8or/Preset/ParameterPresetsSingleton.h"
+#include "Assimil8or/Preset/PresetProperties.h"
+#include "oolib/Debug/DebugLog.h"
+#include <iostream>
+#include <stdexcept>
+
+// the tests do not need the application's file logger
+void DebugLog (juce::String, juce::String) {}
+void FlushDebugLog () {}
+
+namespace
+{
+    void require (bool condition, const juce::String& message)
+    {
+        if (! condition)
+            throw std::runtime_error (message.toStdString ());
+    }
+
+    juce::File getFixtureFolder ()
+    {
+        return juce::File (A8_TEST_DATA_DIR).getChildFile ("ExtendedFirmware");
+    }
+
+    // the lines of a fixture after its stock lines, as a preset keeps them
+    juce::String getExtraLines (const juce::String& fixtureName)
+    {
+        juce::StringArray lines;
+        getFixtureFolder ().getChildFile (fixtureName).readLines (lines);
+        lines.removeEmptyStrings ();
+        juce::StringArray extraLines;
+        auto inExtraLines { false };
+        for (const auto& line : lines)
+        {
+            inExtraLines = inExtraLines || (line.startsWith ("  ") && ! line.startsWith ("   ") && ! line.startsWith ("  Channel ") && ! line.startsWith ("  Name "));
+            if (inExtraLines)
+                extraLines.add (line.trim ());
+        }
+        return extraLines.joinIntoString ("\n");
+    }
+
+    void testFrequencies ()
+    {
+        using namespace ExtendedFirmware;
+        // computed from the firmware's formulas (src/eq_math.c): the step a frequency reads as, and what is written for it
+        const std::vector<std::tuple<int, int, juce::String>> expectedSteps { { 15000, 349, "150" }, { 15035, 349, "150" }, { 100000, 677, "1000" }, { 1000000, 1076, "10021" },
+                                                                              { 80000, 638, "798" }, { 300000, 867, "2997" }, { 250000, 836, "2505" }, { 44000, 535, "440" },
+                                                                              { 6130, 194, "61.43" }, { 2000, 0, "20" }, { 2000000, 1196, "20000" }, { 0, 0, "20" } };
+        for (const auto& [centihertz, step, text] : expectedSteps)
+        {
+            require (getFrequencyStep (centihertz) == step, juce::String (centihertz) + " centihertz should be step " + juce::String (step) + ", not " + juce::String (getFrequencyStep (centihertz)));
+            require (formatFrequencyStep (step) == text, "step " + juce::String (step) + " should be written as " + text + ", not " + formatFrequencyStep (step));
+        }
+        for (auto step { 0 }; step <= kFrequencyStepMax; ++step)
+        {
+            require (getFrequencyStep (getStepCentihertz (step)) == step, "step " + juce::String (step) + " does not read back as itself");
+            const auto written { formatFrequencyStep (step) };
+            const auto writtenCentihertz { written.containsChar ('.') ? written.upToFirstOccurrenceOf (".", false, false).getIntValue () * 100 + written.fromFirstOccurrenceOf (".", false, false).getIntValue ()
+                                                                      : written.getIntValue () * 100 };
+            require (getFrequencyStep (writtenCentihertz) == step, "step " + juce::String (step) + " is written as " + written + ", which does not read back as the same step");
+        }
+        for (auto cvSource { kCvSourceOff }; cvSource <= kCvSourceMax; ++cvSource)
+            require (getCvSource (getCvSourceName (cvSource)) == cvSource, "CV source " + juce::String (cvSource) + " does not read back from " + getCvSourceName (cvSource));
+        require (getCvSourceName (-3) == "0A" && getCvSourceName (0) == "1A" && getCvSourceName (23) == "8C" && ! getCvSource ("9A").has_value (), "CV source names are wrong");
+        std::cout << "PASS: frequency steps, the text written for them, and CV sources\n";
+    }
+
+    void testReadsFixtures ()
+    {
+        const auto fullText { getExtraLines ("prst001.yml") };
+        const auto full { ExtendedSettings::fromText (fullText) };
+        require (full.problems.isEmpty () && full.otherLines.isEmpty () && full.getFormat () == 3, "prst001 should read with no problems: " + full.problems.joinIntoString ("; "));
+        const auto& first { full.channels [0] };
+        require (first.eq.on && first.eq.hpf == 80 && first.eq.gain [0] == 30 && first.eq.gain [1] == -45 && first.eq.q [1] == 12 &&
+                 first.eq.routes [2] == ExtendedCvRoute { 0, 50 } && first.eq.routes [0] == ExtendedCvRoute {}, "channel 1's EQ was not read");
+        require (first.zones [1].eq.own && first.zones [1].eq.gain [1] == 60 && ! first.zones [0].eq.own, "zone 2's own EQ was not read");
+        require (first.filter.type == 1 && first.filter.cutoff == 638 && first.filter.routes [0] == ExtendedCvRoute { 1, 50 } && first.filter.right == -12, "channel 1's filter was not read");
+        require (first.zones [0].filter.own && first.zones [0].filter.type == 6 && first.zones [0].filter.cutoff == 867, "zone 1's own filter was not read");
+        require (first.grain.values [ExtendedFirmware::grainOn] == 1 && first.grain.values [ExtendedFirmware::grainSize] == 800 && first.grain.values [ExtendedFirmware::grainSkew] == -60 &&
+                 first.grain.routes [0] == ExtendedCvRoute { 3, 40 }, "channel 1's grain was not read");
+        require (first.timeLock.on && first.timeLock.tempo == 3 && first.timeLock.clockInput == ExtendedFirmware::kCvSourceOff, "channel 1's Time Lock was not read");
+        require (full.channels [1].timeLock.on && full.channels [1].zones [0].beats == 8, "channel 2's Time Lock was not read");
+        require (full.mixEffects [0] == 1 && full.mixEffects [1] == 3 && full.mixEffects [73] == 30 && full.mixEffects [101] == 0 && full.mixEffects [102] == 50 && full.mixEffects [103] == 252,
+                 "the mix effects were not read");
+        require (full.getSummary () == "EQ ch 1; Filter ch 1; Grain ch 1; Time Lock ch 1, 2; Mix FX", "unexpected summary: " + full.getSummary ());
+        require (full.hasChannelSettings (0) && full.hasChannelSettings (1) && ! full.hasChannelSettings (2) && full.hasZoneSettings (0, 1) && ! full.hasZoneSettings (0, 2), "the channels with settings are wrong");
+        // the firmware's own file is written again exactly
+        require (full.toText () == fullText, "prst001's lines are not written back as the firmware wrote them:\n" + full.toText ());
+        require (full.getUncoveredText ().startsWith ("MixFX1 : 1 3 20") && ! full.getUncoveredText ().contains ("EQ1"), "only the mix effects and other lines are not covered by the settings");
+
+        const auto oddText { getExtraLines ("prst004.yml") };
+        const auto odd { ExtendedSettings::fromText (oddText) };
+        require (odd.problems.size () == 3 && odd.otherLines == juce::StringArray { "EQ2 : 1 0 150 30 0 1000 0 0 10021 0", "FILT9 : 1 1000 0 50", "Fancy1 : 3" },
+                 "lines the firmware ignores should be kept as they are, with a problem each: " + odd.problems.joinIntoString ("; "));
+        require (odd.channels [0].eq.frequency [0] == 194 && odd.toText () == oddText, "a frequency with decimals should be read and written back as it was");
+        std::cout << "PASS: the fixtures are read, and the firmware's own lines are written back exactly\n";
+    }
+
+    void testOlderAndNewerFormats ()
+    {
+        const auto formatTwo { ExtendedSettings::fromText (getExtraLines ("prst002.yml")) };
+        require (formatTwo.getFormat () == 2 && formatTwo.problems.isEmpty () && formatTwo.channels [0].filter.cutoff == 836, "format 2 was not read");
+        require (formatTwo.toText () == getExtraLines ("prst002.yml").replace ("ExtrasFormat : 2", "ExtrasFormat : 3"), "format 2 should be written as format 3");
+
+        // format 1 grain lines have the playing channel first, and are read into every channel
+        const auto formatOne { ExtendedSettings::fromText (getExtraLines ("prst003.yml")) };
+        require (formatOne.getFormat () == 1 && formatOne.problems.isEmpty (), "format 1 was not read: " + formatOne.problems.joinIntoString ("; "));
+        for (auto channelIndex { 0 }; channelIndex < ExtendedFirmware::kChannels; ++channelIndex)
+        {
+            const auto& grain { formatOne.channels [static_cast<size_t> (channelIndex)].grain };
+            require (grain.values [ExtendedFirmware::grainOn] == (channelIndex == 1 ? 1 : 0) && grain.values [ExtendedFirmware::grainSize] == 800 && grain.routes [0] == ExtendedCvRoute { 3, 40 },
+                     "format 1 grain settings should be in every channel, on in channel 2");
+        }
+        const auto formatOneLines { juce::StringArray::fromLines (formatOne.toText ()) };
+        require (formatOneLines [0] == "ExtrasFormat : 3" && formatOneLines.contains ("Grain2 : 1 800 400 20 0 0 25 50 100 0 0 0") && formatOneLines.contains ("Grain8 : 0 800 400 20 0 0 25 50 100 0 0 0") &&
+                 formatOneLines.contains ("GrainCV5 : 3 40 -4 100 -4 100 -4 100 -4 100 -4 100 -4 100 -4 100") && ! formatOneLines.contains ("Grain : 2 800 400 20 0 0 25 50 100 0 0 0"),
+                 "format 1 should be written as format 3:\n" + formatOne.toText ());
+
+        const juce::String newerText { "ExtrasFormat : 4\nEQ1 : 1 2 3\nSomething : new" };
+        const auto newer { ExtendedSettings::fromText (newerText) };
+        require (! newer.canEdit () && newer.toText () == newerText && newer.getUncoveredText () == newerText && newer.problems.size () == 1 && ! newer.hasSettings (),
+                 "a newer format should be kept exactly, and not be read");
+        std::cout << "PASS: formats 1 and 2 are read and written as 3, a newer format is kept as it is\n";
+    }
+
+    void testEditsAndLimits ()
+    {
+        ExtendedSettings settings;
+        require (settings.toText ().isEmpty () && ! settings.hasSettings () && settings.getSummary ().isEmpty (), "default settings should have no lines");
+        settings.channels [0].eq.gain [0] = -45;
+        require (settings.toText () == "ExtrasFormat : 3\nEQ1 : 0 0 150 -45 0 1000 0 0 10021 0 0", "an edited EQ gain gave: " + settings.toText ());
+        settings.channels [0].eq.gain [0] = 0;
+        settings.channels [2].zones [3].eq.own = true;
+        settings.channels [2].zones [3].filter.own = true;
+        settings.channels [2].timeLock.speed = -500;
+        settings.channels [4].grain.values [ExtendedFirmware::grainOn] = 1;
+        require (settings.toText () == "ExtrasFormat : 3\nEQ3Z4 : 0 0 150 0 0 1000 0 0 10021 0 0\nFILT3Z4 : 0 1000 0 50\nGrain5 : 1 600 400 20 0 0 0 50 100 100 0 0\nTimeLock3 : 0 0 -500 -4 0",
+                 "zone lines should always be written for a zone with its own EQ or filter, gave:\n" + settings.toText ());
+
+        // the firmware's limits: a shelf allows 10 dB, a bell 18 dB, a high pass filter starts at 20 Hz
+        settings.channels [0].eq.gain = { 150, 200, -150 };
+        settings.channels [0].eq.q = { 0, 0, 5 };
+        settings.channels [0].eq.hpf = 10;
+        settings.applyLimits ();
+        require (settings.channels [0].eq.gain == std::array<int, 3> { 100, 180, -150 } && settings.channels [0].eq.hpf == 20, "the EQ limits were not applied");
+        const auto limited { ExtendedSettings::fromText ("ExtrasFormat : 3\nEQ1 : 1 400 150 300 0 1000 0 0 10021 0 0\nTimeLock1Z1 : 200") };
+        require (limited.problems.size () == 2 && limited.channels [0].eq.hpf == 350 && limited.channels [0].eq.gain [0] == 100 && limited.channels [0].zones [0].beats == 128,
+                 "values outside the firmware's ranges should be limited and reported: " + limited.problems.joinIntoString ("; "));
+
+        PresetProperties presetProperties;
+        settings.writeToPreset (presetProperties.getValueTree ());
+        require (presetProperties.getExtraLines () == settings.toText () && ExtendedSettings::fromPreset (presetProperties.getValueTree ()).toText () == settings.toText (),
+                 "settings should be written to and read from a preset");
+        std::cout << "PASS: edits are written in the firmware's order, with its limits\n";
+    }
+
+    void testExtensionDetection ()
+    {
+        const auto card { juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("A8ExtendedTests", "") };
+        const auto folder { card.getChildFile ("Drums") };
+        require (folder.createDirectory ().wasOk (), "could not create the test folder");
+        require (! ExtendedFirmware::isExtensionInstalled (folder), "a card without ext-*.bin should not have the extension");
+        require (card.getChildFile ("ext-0123456789abcdef.bin").replaceWithText ("x"), "could not write the extension");
+        const auto found { ExtendedFirmware::isExtensionInstalled (folder) && ExtendedFirmware::isExtensionInstalled (card) };
+        card.deleteRecursively ();
+        require (found, "ext-*.bin at the root of the card should be found from its folders");
+        std::cout << "PASS: the extension is found at the root of a card\n";
+    }
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI initialise;
+    auto result { 0 };
+    try
+    {
+        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --detect");
+        const juce::String selection { argv[1] };
+        if (selection == "--frequencies")
+            testFrequencies ();
+        else if (selection == "--read")
+            testReadsFixtures ();
+        else if (selection == "--formats")
+            testOlderAndNewerFormats ();
+        else if (selection == "--edits")
+            testEditsAndLimits ();
+        else if (selection == "--detect")
+            testExtensionDetection ();
+        else
+            require (false, "Unknown test selection: " + selection);
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "FAIL: " << error.what () << '\n';
+        result = 1;
+    }
+    ParameterPresetsSingleton::deleteInstance ();
+    return result;
+}

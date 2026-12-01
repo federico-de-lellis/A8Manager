@@ -1,0 +1,113 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include "ExtendedFirmware.h"
+
+// the extended firmware's settings of a preset (see ExtendedFirmware.h), read from the lines a preset keeps from the end of
+// its file (PresetProperties::getExtraLines). values are the numbers the firmware writes, except frequencies, which are steps
+struct ExtendedCvRoute
+{
+    int source { ExtendedFirmware::kCvSourceOff };
+    int amount { ExtendedFirmware::kCvAmountMax };
+
+    bool operator== (const ExtendedCvRoute& other) const { return source == other.source && amount == other.amount; }
+    bool operator!= (const ExtendedCvRoute& other) const { return ! (*this == other); }
+};
+
+struct ExtendedEq
+{
+    bool own { false }; // for a zone: it has an EQ of its own, instead of the channel's
+    bool on { false };
+    int hpf { 0 };      // hertz, 0 is off
+    std::array<int, ExtendedFirmware::kEqBands> frequency { ExtendedFirmware::kFrequencyStep150Hz, ExtendedFirmware::kFrequencyStep1kHz, ExtendedFirmware::kFrequencyStep10kHz };
+    std::array<int, ExtendedFirmware::kEqBands> gain {};
+    std::array<int, ExtendedFirmware::kEqBands> q {};
+    std::array<ExtendedCvRoute, ExtendedFirmware::kEqRoutes> routes {};
+
+    bool hasSameSettings (const ExtendedEq& other) const;
+};
+
+struct ExtendedFilter
+{
+    bool own { false }; // for a zone: it has a filter of its own, instead of the channel's
+    int type { 0 };
+    int cutoff { ExtendedFirmware::kFrequencyStep1kHz };
+    int resonance { 0 };
+    int extra { ExtendedFirmware::kFilterExtraDefault };
+    std::array<ExtendedCvRoute, ExtendedFirmware::kFilterRoutes> routes {};
+    int right { 0 }; // the right side's cutoff, as steps from this one's
+
+    bool hasSameSettings (const ExtendedFilter& other) const;
+};
+
+struct ExtendedGrain
+{
+    ExtendedGrain ();
+    std::array<int, ExtendedFirmware::kGrainFields> values {};
+    std::array<ExtendedCvRoute, ExtendedFirmware::kGrainRoutes> routes {};
+};
+
+struct ExtendedTimeLock
+{
+    bool on { false };
+    int tempo { 0 };
+    int speed { 0 };
+    int clockInput { ExtendedFirmware::kCvSourceOff };
+    int pulses { 0 };
+};
+
+struct ExtendedZone
+{
+    ExtendedEq eq;
+    ExtendedFilter filter;
+    int beats { 0 };
+};
+
+struct ExtendedChannel
+{
+    ExtendedEq eq;
+    ExtendedFilter filter;
+    ExtendedGrain grain;
+    ExtendedTimeLock timeLock;
+    std::array<ExtendedZone, ExtendedFirmware::kZones> zones;
+};
+
+class ExtendedSettings
+{
+public:
+    // reads every layout the firmware has written. lines it can not read are kept in otherLines, and problems lists why
+    static ExtendedSettings fromText (const juce::String& extraLines);
+    static ExtendedSettings fromPreset (juce::ValueTree presetVT);
+
+    // the lines the firmware would write for these settings, in its order, followed by otherLines. a layout newer than this
+    // code knows is returned as it was read
+    juce::String toText () const;
+    void writeToPreset (juce::ValueTree presetVT) const;
+
+    // the layout that was read: 1, 2, 3, or a newer one, which is kept as it is and can not be edited
+    int getFormat () const { return format; }
+    bool canEdit () const { return format <= ExtendedFirmware::kExtrasFormat; }
+    // true when any setting differs from the firmware's defaults (other lines do not count)
+    bool hasSettings () const;
+    bool hasChannelSettings (int channelIndex) const;
+    bool hasZoneSettings (int channelIndex, int zoneIndex) const;
+    bool hasMixEffects () const;
+    // the text of what the settings above do not cover, to compare: the mix effects lines and the other lines, or all of
+    // the text for a layout that can not be edited
+    juce::String getUncoveredText () const;
+    // a short description, ie. "EQ ch 1, 3; Filter ch 2; Grain ch 5; Mix FX"
+    juce::String getSummary () const;
+    // applies the limits the firmware applies when it reads a preset
+    void applyLimits ();
+
+    std::array<ExtendedChannel, ExtendedFirmware::kChannels> channels;
+    std::array<uint8_t, ExtendedFirmware::kMixEffectsBytes> mixEffects {};
+    juce::StringArray otherLines;
+    juce::StringArray problems;
+
+private:
+    int format { ExtendedFirmware::kExtrasFormat };
+    juce::String originalText;
+
+    void readLine (const juce::String& line);
+};
