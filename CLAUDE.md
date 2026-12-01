@@ -126,7 +126,6 @@ For agents:
 - Preset paste writes the source preset's number into the target, and Move up/down leaves stale numbers in the files.
 - The validator window's automatic rename does not update presets that use a renamed sample, and applies the 47 character file limit to folders (31).
 - Channel Revert copies the whole preset tree into the channel.
-- Extended firmware settings move with EditManager's zone tools and channel clones, but not with the editor's channel and zone Copy/Paste, Default, or Revert.
 - Deleting a folder is permanent, and fails for folders that are not empty.
 - The validator reports the preset file's size for a sample it can not read.
 - Exporting a zip over an existing file appends to it, and importing a zip overwrites samples already in the folder.

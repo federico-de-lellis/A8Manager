@@ -569,11 +569,13 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
                 editMenu.addItem ("Copy", true, false, [this, channelIndex] ()
                 {
                     copyBufferChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
+                    editManager->copyExtendedChannelSettings (channelIndex);
                     copyBufferHasData = true;
                 });
                 editMenu.addItem ("Paste", copyBufferHasData, false, [this, channelIndex] ()
                 {
                     channelProperties [static_cast<size_t> (channelIndex)].copyFrom (copyBufferChannelProperties.getValueTree ());
+                    editManager->pasteExtendedChannelSettings (channelIndex);
                 });
                 toolsMenu.addSubMenu ("Edit", editMenu, true);
             }
@@ -589,10 +591,12 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
             toolsMenu.addItem ("Default", true, false, [this, channelIndex] ()
             {
                 channelProperties [static_cast<size_t> (channelIndex)].copyFrom (defaultChannelProperties.getValueTree ());
+                editManager->resetExtendedChannelSettings (channelIndex);
             });
             toolsMenu.addItem ("Revert", true, false, [this, channelIndex] ()
             {
                 channelProperties [static_cast<size_t> (channelIndex)].copyFrom (unEditedPresetProperties.getValueTree ());
+                editManager->revertExtendedChannelSettings (channelIndex, unEditedPresetProperties.getValueTree ());
             });
             toolsMenu.showMenuAsync ({});
         };

@@ -4,9 +4,8 @@
 #include "SampleManager/SampleProperties.h"
 #include "../../AppProperties.h"
 #include "../Audio/AudioManager.h"
+#include "../Extended/ExtendedSettings.h"
 #include "../Preset/PresetProperties.h"
-
-class ExtendedSettings;
 
 class EditManager
 {
@@ -54,6 +53,15 @@ public:
     void cloneChannelZones (int sourceChannelIndex, int destinationChannelIndex);
     void cloneChannelMinVoltages (int sourceChannelIndex, int destinationChannelIndex);
 
+    // the extended firmware's settings of a channel or zone, held by the editor's Copy and put by its Paste, as the module's
+    // channel and zone copy does. Default and Revert put the defaults, or the settings in another preset (ie. as loaded)
+    void copyExtendedChannelSettings (int channelIndex);
+    void pasteExtendedChannelSettings (int channelIndex);
+    void copyExtendedZoneSettings (int channelIndex, int zoneIndex);
+    void pasteExtendedZoneSettings (int channelIndex, int zoneIndex);
+    void resetExtendedChannelSettings (int channelIndex);
+    void revertExtendedChannelSettings (int channelIndex, juce::ValueTree sourcePresetVT);
+
     // called with a title and message the user should see (ie. why samples could not be assigned). the application
     // shows them in an alert window
     std::function<void (juce::String title, juce::String message)> onUserMessage;
@@ -87,5 +95,7 @@ private:
     };
     std::array<std::array<ZoneAndSampleProperties, 8>, 8> zoneAndSamplePropertiesList;
     AudioManager* audioManager { nullptr };
+    ExtendedChannelSettings heldExtendedChannelSettings { ExtendedSettings {}.getChannelSettings (0) };
+    ExtendedZone heldExtendedZone;
 };
 

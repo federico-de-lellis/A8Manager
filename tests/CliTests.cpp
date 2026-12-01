@@ -1141,6 +1141,32 @@ namespace
         require (! readExtraLines (presetFile).joinIntoString ("\n").contains ("1Z"), "clearing the zones should clear their settings: " + readExtraLines (presetFile).joinIntoString (" | "));
     }
 
+    void testExtendedCopyPasteDefaultRevert ()
+    {
+        // the editor's channel and zone Copy, Paste, Default, and Revert carry the extended settings through the EditManager
+        const auto presetFile { getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml") };
+        const auto loadedPreset { Cli::PresetFiles::load (presetFile) };
+        Cli::EditSession editSession (presetFile.getParentDirectory ());
+        editSession.load (loadedPreset.presetVT);
+        auto& editManager { editSession.getEditManager () };
+        auto lines = [&editSession] { return juce::StringArray::fromLines (PresetProperties (editSession.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no).getExtraLines ()); };
+
+        editManager.copyExtendedChannelSettings (0);
+        editManager.pasteExtendedChannelSettings (5);
+        editManager.copyExtendedZoneSettings (0, 1);
+        editManager.pasteExtendedZoneSettings (5, 3);
+        require (lines ().contains ("EQ6 : 1 80 150 30 0 1000 -45 12 10021 0 0") && lines ().contains ("Grain6 : 0 800 400 20 0 0 25 50 100 0 0 -60") &&
+                 lines ().contains ("EQ6Z4 : 1 0 150 0 0 1000 60 0 10021 0 0") && ! lines ().joinIntoString ("\n").contains ("FILT6Z"),
+                 "paste should put the held channel and zone settings, without Grain On: " + lines ().joinIntoString (" | "));
+
+        editManager.resetExtendedChannelSettings (0);
+        require (! lines ().joinIntoString ("\n").contains ("EQ1 :") && ! lines ().joinIntoString ("\n").contains ("Grain1 ") && lines ().contains ("EQ1Z2 : 1 0 150 0 0 1000 60 0 10021 0 0"),
+                 "Default should reset the channel's own settings, and keep its zones': " + lines ().joinIntoString (" | "));
+        editManager.revertExtendedChannelSettings (0, loadedPreset.presetVT);
+        require (lines ().contains ("EQ1 : 1 80 150 30 0 1000 -45 12 10021 0 0") && lines ().contains ("Grain1 : 1 800 400 20 0 0 25 50 100 0 0 -60") && lines ().contains ("TimeLock1 : 1 3 0 -4 0"),
+                 "Revert should bring back the channel's settings as loaded, Grain On too: " + lines ().joinIntoString (" | "));
+    }
+
     void testZoneDeleteAndDuplicate ()
     {
         TestDataFixture fixture;
@@ -1697,6 +1723,7 @@ int main (int argc, char** argv)
                                              { "extended edits", testExtendedEdits },
                                              { "extended mix effects", testExtendedMixEffects },
                                              { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
+                                             { "extended copy, paste, default, and revert", testExtendedCopyPasteDefaultRevert },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--preset-files")
             runTests ("preset files", { { "create", testCreate },

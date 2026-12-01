@@ -1,7 +1,6 @@
 #include "EditManager.h"
 #include "SampleManager/SampleManagerProperties.h"
 #include "../../SystemServices.h"
-#include "../Extended/ExtendedSettings.h"
 #include "../Preset/ParameterPresetsSingleton.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Properties/PersistentRootProperties.h"
@@ -440,8 +439,6 @@ void EditManager::balanceVoltages (int channelIndex, VoltageBalanceType balanceT
 
 void EditManager::updateExtendedSettings (std::function<void (ExtendedSettings& extendedSettings)> update)
 {
-    if (presetProperties.getExtraLines ().isEmpty ())
-        return;
     auto extendedSettings { ExtendedSettings::fromPreset (presetProperties.getValueTree ()) };
     // a layout newer than A8Manager knows is kept as it is
     if (! extendedSettings.canEdit ())
@@ -451,6 +448,40 @@ void EditManager::updateExtendedSettings (std::function<void (ExtendedSettings& 
     // the lines are only rewritten when a setting moved
     if (extendedSettings.toText () != textBefore)
         extendedSettings.writeToPreset (presetProperties.getValueTree ());
+}
+
+void EditManager::copyExtendedChannelSettings (int channelIndex)
+{
+    heldExtendedChannelSettings = ExtendedSettings::fromPreset (presetProperties.getValueTree ()).getChannelSettings (channelIndex);
+}
+
+void EditManager::pasteExtendedChannelSettings (int channelIndex)
+{
+    updateExtendedSettings ([this, channelIndex] (ExtendedSettings& extendedSettings) { extendedSettings.setChannelSettings (channelIndex, heldExtendedChannelSettings, true); });
+}
+
+void EditManager::copyExtendedZoneSettings (int channelIndex, int zoneIndex)
+{
+    heldExtendedZone = ExtendedSettings::fromPreset (presetProperties.getValueTree ()).channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)];
+}
+
+void EditManager::pasteExtendedZoneSettings (int channelIndex, int zoneIndex)
+{
+    updateExtendedSettings ([this, channelIndex, zoneIndex] (ExtendedSettings& extendedSettings)
+    {
+        extendedSettings.channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] = heldExtendedZone;
+    });
+}
+
+void EditManager::resetExtendedChannelSettings (int channelIndex)
+{
+    updateExtendedSettings ([channelIndex] (ExtendedSettings& extendedSettings) { extendedSettings.setChannelSettings (channelIndex, ExtendedSettings {}.getChannelSettings (channelIndex), false); });
+}
+
+void EditManager::revertExtendedChannelSettings (int channelIndex, juce::ValueTree sourcePresetVT)
+{
+    const auto channelSettings { ExtendedSettings::fromPreset (sourcePresetVT).getChannelSettings (channelIndex) };
+    updateExtendedSettings ([channelIndex, &channelSettings] (ExtendedSettings& extendedSettings) { extendedSettings.setChannelSettings (channelIndex, channelSettings, false); });
 }
 
 void EditManager::cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex)
