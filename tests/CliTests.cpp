@@ -1109,6 +1109,22 @@ namespace
             if (resultEntry ["file"].toString ().endsWith (".yml") && resultEntry ["text"].toString ().contains ("extra lines (kept)"))
                 ++numWithExtraLines;
         require (numWithExtraLines == 4, "each preset should report its kept lines, found " + juce::String (numWithExtraLines));
+
+        // the card's own files, which the module and the extended firmware put at its root, are known
+        const auto card { folder.getParentDirectory () };
+        const auto numWarningsBefore { static_cast<int> (result.data ["summary"]["warnings"]) };
+        require (card.getChildFile ("app").replaceWithText ("x") && card.getChildFile ("prefs.yml").replaceWithText ("HighContrast : 1") &&
+                 card.getChildFile ("ext-0123456789abcdef.bin").replaceWithText ("x"), "could not write the card's files");
+        const auto withCardFiles { Cli::ValidateCommands::validate (validateArgs) };
+        require (withCardFiles.isOk () && static_cast<int> (withCardFiles.data ["summary"]["warnings"]) == numWarningsBefore &&
+                 static_cast<int> (withCardFiles.data ["summary"]["errors"]) == 0, "the card's files should not be warnings: " + juce::JSON::toString (withCardFiles.data ["results"]));
+        juce::StringArray systemTexts;
+        for (const auto& resultEntry : *withCardFiles.data ["results"].getArray ())
+            if (resultEntry ["text"].toString ().contains ("System, "))
+                systemTexts.add (resultEntry ["text"].toString ());
+        require (systemTexts.contains ("File: app, System, Software") && systemTexts.contains ("File: prefs.yml, System, Preferences") &&
+                 systemTexts.contains ("File: ext-0123456789abcdef.bin, System, Firmware Extension"),
+                 "the card's files should be recognised, found: " + systemTexts.joinIntoString (", "));
     }
 
     void testValidateFixes ()
