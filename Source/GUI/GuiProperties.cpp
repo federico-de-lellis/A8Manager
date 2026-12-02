@@ -10,6 +10,7 @@ const auto defaultSplitter3Offset { 480 };
 const auto defaultBackgroundLevel { 0.0f };
 // empty means 'no preference yet', so the window opens on its first tab
 const auto defaultSettingsTabName { juce::String () };
+const auto defaultFirmwareMode { juce::String ("auto") };
 
 void GuiProperties::initValueTree ()
 {
@@ -19,6 +20,7 @@ void GuiProperties::initValueTree ()
     setBackgroundLevel (defaultBackgroundLevel, false);
     setValue (false, ShowSettingsDialogPropertyId, false);
     setSettingsTabName (defaultSettingsTabName, false);
+    setFirmwareMode (defaultFirmwareMode, false);
 }
 
 void GuiProperties::processValueTree ()
@@ -35,6 +37,8 @@ void GuiProperties::processValueTree ()
         setValue (false, ShowSettingsDialogPropertyId, false);
     if (! data.hasProperty (SettingsTabNamePropertyId))
         setSettingsTabName (defaultSettingsTabName, false);
+    if (! data.hasProperty (FirmwareModePropertyId))
+        setFirmwareMode (defaultFirmwareMode, false);
 }
 
 void GuiProperties::setPosition (int x, int y, bool includeSelfCallback)
@@ -69,6 +73,11 @@ void GuiProperties::setSettingsTabName (juce::String tabName, bool includeSelfCa
     setValue (tabName, SettingsTabNamePropertyId, includeSelfCallback);
 }
 
+void GuiProperties::setFirmwareMode (juce::String firmwareMode, bool includeSelfCallback)
+{
+    setValue (firmwareMode, FirmwareModePropertyId, includeSelfCallback);
+}
+
 std::tuple<int, int> GuiProperties::getPosition ()
 {
     const auto values { juce::StringArray::fromTokens (getValue<juce::String> (PositionPropertyId), ",", {}) };
@@ -100,6 +109,11 @@ juce::String GuiProperties::getSettingsTabName ()
     return getValue<juce::String> (SettingsTabNamePropertyId);
 }
 
+juce::String GuiProperties::getFirmwareMode ()
+{
+    return getValue<juce::String> (FirmwareModePropertyId);
+}
+
 void GuiProperties::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)
 {
     if (treeWhosePropertyHasChanged == data)
@@ -113,6 +127,11 @@ void GuiProperties::valueTreePropertyChanged (juce::ValueTree& treeWhoseProperty
         {
             if (onShowSettingsDialog != nullptr)
                 onShowSettingsDialog ();
+        }
+        else if (property == FirmwareModePropertyId)
+        {
+            if (onFirmwareModeChange != nullptr)
+                onFirmwareModeChange (getFirmwareMode ());
         }
     }
 }

@@ -173,6 +173,76 @@ namespace ExtendedFirmware
         return stepTexts [static_cast<size_t> (std::clamp (step, 0, kFrequencyStepMax))];
     }
 
+    juce::String getFrequencyText (int step)
+    {
+        // eq_step_text: tenths of a hertz below 200 Hz, whole hertz below 1 kHz, then thousandths and hundredths of a kHz
+        const auto centihertz { getStepCentihertz (std::clamp (step, 0, kFrequencyStepMax)) };
+        if (centihertz < 20000)
+        {
+            const auto tenths { (centihertz + 5) / 10 };
+            return juce::String (tenths / 10) + "." + juce::String (tenths % 10) + " Hz";
+        }
+        const auto hz { (centihertz + kCentihertzPerHz / 2) / kCentihertzPerHz };
+        if (centihertz < 100000)
+            return juce::String (hz) + " Hz";
+        if (centihertz < 1000000)
+            return juce::String (hz / 1000) + "." + juce::String (hz % 1000).paddedLeft ('0', 3) + " kHz";
+        const auto kHzHundredths { (centihertz + 500) / 1000 };
+        return juce::String (kHzHundredths / 100) + "." + juce::String (kHzHundredths % 100).paddedLeft ('0', 2) + " kHz";
+    }
+
+    int getQHundredths (int q)
+    {
+        // bell_q: 0.5 * 2^((q - 1) / 8), with the firmware's own exponential
+        const auto qValue { 0.5 * exponential (static_cast<double> (q - 1) * (kLn2 / 8.0)) };
+        return static_cast<int> (qValue * 100.0 + 0.5);
+    }
+
+    juce::String getQText (int band, int q)
+    {
+        if (q <= 0)
+            return band == kEqBandMid ? "Auto" : "Shelf";
+        const auto hundredths { getQHundredths (std::min (q, kEqQMax)) };
+        if (hundredths < 1000)
+            return juce::String (hundredths / 100) + "." + juce::String (hundredths % 100).paddedLeft ('0', 2);
+        return juce::String (hundredths / 100) + "." + juce::String (hundredths % 100 / 10);
+    }
+
+    juce::String getGrainText (int grainField, int value)
+    {
+        const auto magnitude { std::abs (value) };
+        const juce::String sign { value < 0 ? "-" : "+" };
+        switch (grainField)
+        {
+            case grainOn: return value != 0 ? "On" : "Off";
+            case grainSize: return juce::String (value / 10) + "." + juce::String (value % 10) + " ms";
+            case grainOverlap: return juce::String (value / 100) + "." + juce::String (value % 100).paddedLeft ('0', 2) + " grains";
+            case grainSpray: return juce::String (value) + " ms";
+            case grainDetune: return juce::String (value) + " cents";
+            case grainSlide: return sign + juce::String (magnitude / 10) + "." + juce::String (magnitude % 10) + " %";
+            case grainSkew: return (value < 0 ? juce::String () : juce::String ("+")) + juce::String (value);
+            default: return juce::String (value) + " %";
+        }
+    }
+
+    bool isMixAlgoGated (int reverbAlgo)
+    {
+        return reverbAlgo >= kMixAlgoGated;
+    }
+
+    bool hasMixAlgoChorus (int reverbAlgo)
+    {
+        // the algorithms with a chorus: 1 Chorus, 4 Cho Rev, 5 Rev+Cho, 6 Ser/Par, 9 NL Chorus (mix_fx.c, algos)
+        return reverbAlgo == 0 || reverbAlgo == 3 || reverbAlgo == 4 || reverbAlgo == 5 || reverbAlgo == 8;
+    }
+
+    juce::String getReverbDecayText (int decay, int reverbAlgo)
+    {
+        if (isMixAlgoGated (reverbAlgo))
+            return juce::String (decay * 5) + " ms";
+        return juce::String (decay / 10) + "." + juce::String (decay % 10) + " s";
+    }
+
     juce::String getCvSourceName (int cvSource)
     {
         if (cvSource <= kCvSourceOff || cvSource > kCvSourceMax)

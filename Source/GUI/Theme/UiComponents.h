@@ -722,6 +722,13 @@ public:
             tabButton->setHasContent (tabHasContent);
     }
 
+    // a small accent dot in the tab's corner, ie. for a zone with extended settings of its own
+    void setTabMarked (int tabIndex, bool tabMarked)
+    {
+        if (auto* tabButton { dynamic_cast<LedTabBarButton*> (getTabbedButtonBar ().getTabButton (tabIndex)) })
+            tabButton->setMarked (tabMarked);
+    }
+
     // the colour a lit led takes; green, for content, unless set otherwise
     void setLedColourId (int newLedColourId)
     {
@@ -796,9 +803,18 @@ private:
             repaint ();
         }
 
+        void setMarked (bool shouldBeMarked)
+        {
+            if (marked == shouldBeMarked)
+                return;
+            marked = shouldBeMarked;
+            repaint ();
+        }
+
     private:
         bool hasContent { false };
         bool joinedToNext { false };
+        bool marked { false };
 
         void paintButton (juce::Graphics& g, bool isMouseOver, bool /*isMouseDown*/) override
         {
@@ -860,6 +876,13 @@ private:
                     g.setFont (A8Type::cvValue ().withPointHeight (9.5f));
                     g.setColour (findColour (isEnabled () ? detailColourId : static_cast<int> (A8Colours::textGhost)));
                     g.drawFittedText (detail, content.withTrimmedBottom (2), juce::Justification::centredTop, 1, 0.8f);
+                }
+
+                if (marked)
+                {
+                    constexpr auto kMarkSize { 4.0f };
+                    g.setColour (findColour (isEnabled () ? A8Colours::accent : A8Colours::textGhost));
+                    g.fillEllipse (static_cast<float> (bounds.getRight ()) - 8.0f - kMarkSize, 4.0f, kMarkSize, kMarkSize);
                 }
 
                 if (selected)

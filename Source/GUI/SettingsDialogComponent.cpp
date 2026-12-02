@@ -1,5 +1,6 @@
 #include "SettingsDialogComponent.h"
 #include "Theme/A8ColourIds.h"
+#include "Assimil8or/Editor/Extended/ExtendedFirmwareMode.h"
 #include "../SystemServices.h"
 #include "oolib/Properties/PersistentRootProperties.h"
 #include "oolib/Properties/RuntimeRootProperties.h"
@@ -55,6 +56,10 @@ void SettingsDialogComponent::init (juce::ValueTree rootPropertiesVT)
     appearancePage.init (rootPropertiesVT);
     preferredPageHeight = juce::jmax (preferredPageHeight, appearancePage.getPreferredHeight ());
     tabs.addTab ("APPEARANCE", tabColour, &appearancePage, false);
+
+    firmwarePage.init (rootPropertiesVT);
+    preferredPageHeight = juce::jmax (preferredPageHeight, firmwarePage.getPreferredHeight ());
+    tabs.addTab ("FIRMWARE", tabColour, &firmwarePage, false);
 
     // Open on whichever tab was last used. Done before the change callback is
     // wired up, so restoring the tab is not itself recorded as a choice.
@@ -158,6 +163,69 @@ void SettingsDialogComponent::AppearancePage::resized ()
 }
 
 void SettingsDialogComponent::AppearancePage::paint (juce::Graphics& g)
+{
+    g.fillAll (findColour (A8Colours::windowBackground));
+}
+//==============================================================================
+SettingsDialogComponent::FirmwarePage::FirmwarePage ()
+{
+    auto setupLabel = [this] (juce::Label& label, juce::String text, float fontSize, juce::Justification justification)
+    {
+        label.setBorderSize ({ 0, 0, 0, 0 });
+        label.setJustificationType (justification);
+        label.setFont (label.getFont ().withPointHeight (fontSize));
+        label.setText (text, juce::NotificationType::dontSendNotification);
+        addAndMakeVisible (label);
+    };
+
+    setupLabel (firmwareLabel, "EXTENDED FIRMWARE", 14.0f, juce::Justification::centredLeft);
+    setupLabel (firmwareDescription,
+                "The Tallent Edition firmware adds an EQ, a filter, grains, Time Lock, and mix effects. Auto shows their settings for a preset that uses them, "
+                "or on a card with the firmware. Stock hides them, and still keeps them when a preset is saved. Extended always shows them.",
+                12.0f, juce::Justification::topLeft);
+
+    for (auto modeIndex { 0 }; modeIndex < ExtendedFirmwareMode::kModeLabels.size (); ++modeIndex)
+        firmwareComboBox.addItem (ExtendedFirmwareMode::kModeLabels [modeIndex], modeIndex + 1);
+    firmwareComboBox.setTooltip ("Which firmware the editor is for");
+    addAndMakeVisible (firmwareComboBox);
+}
+
+void SettingsDialogComponent::FirmwarePage::init (juce::ValueTree rootPropertiesVT)
+{
+    PersistentRootProperties persistentRootProperties (rootPropertiesVT, PersistentRootProperties::WrapperType::client, PersistentRootProperties::EnableCallbacks::no);
+    guiProperties.wrap (persistentRootProperties.getValueTree (), GuiProperties::WrapperType::client, GuiProperties::EnableCallbacks::yes);
+
+    auto showMode = [this] (juce::String firmwareMode)
+    {
+        firmwareComboBox.setSelectedItemIndex (std::max (0, ExtendedFirmwareMode::kModes.indexOf (firmwareMode)), juce::NotificationType::dontSendNotification);
+    };
+    guiProperties.onFirmwareModeChange = showMode;
+    showMode (guiProperties.getFirmwareMode ());
+
+    firmwareComboBox.onChange = [this] ()
+    {
+        guiProperties.setFirmwareMode (ExtendedFirmwareMode::kModes [firmwareComboBox.getSelectedItemIndex ()], false);
+    };
+}
+
+int SettingsDialogComponent::FirmwarePage::getPreferredHeight () const
+{
+    // the fixed stack laid out in resized, plus its top and bottom margins
+    return 14 + 20 + 4 + 24 + 10 + 72 + 14;
+}
+
+void SettingsDialogComponent::FirmwarePage::resized ()
+{
+    auto localBounds { getLocalBounds ().reduced (14, 14) };
+
+    firmwareLabel.setBounds (localBounds.removeFromTop (20));
+    localBounds.removeFromTop (4);
+    firmwareComboBox.setBounds (localBounds.removeFromTop (24).withWidth (140));
+    localBounds.removeFromTop (10);
+    firmwareDescription.setBounds (localBounds.removeFromTop (72));
+}
+
+void SettingsDialogComponent::FirmwarePage::paint (juce::Graphics& g)
 {
     g.fillAll (findColour (A8Colours::windowBackground));
 }

@@ -45,6 +45,8 @@ juce_generate_juce_header(A8ManagerExtendedTests)
 target_sources(A8ManagerExtendedTests PRIVATE
     ExtendedTests.cpp
     ../Source/Assimil8or/Extended/ExtendedFirmware.cpp
+    ../Source/Assimil8or/Extended/ExtendedParameterList.cpp
+    ../Source/Assimil8or/Extended/ExtendedResponse.cpp
     ../Source/Assimil8or/Extended/ExtendedSettings.cpp
     ../Source/Assimil8or/FileTypeHelpers.cpp
     ../Source/Assimil8or/Preset/ChannelProperties.cpp
@@ -77,7 +79,9 @@ add_test(NAME ExtendedEdits COMMAND A8ManagerExtendedTests --edits)
 add_test(NAME ExtendedMoves COMMAND A8ManagerExtendedTests --moves)
 add_test(NAME ExtendedMix COMMAND A8ManagerExtendedTests --mix)
 add_test(NAME ExtendedDetect COMMAND A8ManagerExtendedTests --detect)
-set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedMix ExtendedDetect PROPERTIES TIMEOUT 60)
+add_test(NAME ExtendedParameters COMMAND A8ManagerExtendedTests --parameters)
+add_test(NAME ExtendedResponse COMMAND A8ManagerExtendedTests --response)
+set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedMix ExtendedDetect ExtendedParameters ExtendedResponse PROPERTIES TIMEOUT 60)
 
 # a8cli tests, when the command line tool is being built too
 if(A8MANAGER_BUILD_CLI)
@@ -105,6 +109,7 @@ if(A8MANAGER_BUILD_CLI)
     add_test(NAME CliPresetEdit COMMAND A8CliTests --preset-edit)
     add_test(NAME CliPresetFiles COMMAND A8CliTests --preset-files)
     add_test(NAME CliExtended COMMAND A8CliTests --extended)
+    add_test(NAME CliExtendedGolden COMMAND A8CliTests --extended-golden)
     add_test(NAME CliSamples COMMAND A8CliTests --samples)
     add_test(NAME CliZones COMMAND A8CliTests --zones)
     add_test(NAME CliArchives COMMAND A8CliTests --archives)
@@ -118,5 +123,5 @@ if(A8MANAGER_BUILD_CLI)
     set_tests_properties(CliSmokeJson PROPERTIES PASS_REGULAR_EXPRESSION "\"schemaVersion\": 1")
     add_test(NAME CliSmokeNotFound COMMAND a8cli preset show "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/prst999.yml")
     set_tests_properties(CliSmokeNotFound PROPERTIES WILL_FAIL TRUE)
-    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliExtended CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
+    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliExtended CliExtendedGolden CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
 endif()
