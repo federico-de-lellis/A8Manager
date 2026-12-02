@@ -227,7 +227,9 @@ set(GUI_EDITOR_EXTENDED_FILES
     Source/GUI/Assimil8or/Editor/Extended/ExtendedMixPanel.cpp
     Source/GUI/Assimil8or/Editor/Extended/ExtendedMixPanel.h
     Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.cpp
-    Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.h)
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedPage.h
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedResponseGraph.cpp
+    Source/GUI/Assimil8or/Editor/Extended/ExtendedResponseGraph.h)
 
 set(GUI_EDITOR_ENVELOPE_FILES
     Source/GUI/Assimil8or/Editor/Envelope/AREnvelopeComponent.cpp

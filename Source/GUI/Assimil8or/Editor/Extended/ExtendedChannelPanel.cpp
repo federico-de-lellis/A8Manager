@@ -12,6 +12,9 @@ namespace
     const auto kButtonRowY { 6 };
     const auto kButtonGap { 4 };
     const auto kPageY { 36 };
+    const auto kGraphGap { 14 };
+    const auto kGraphBottomMargin { 40 }; // above CHANNEL TOOLS
+    const auto kGraphMinimumHeight { 60 };
 
     // the filter page's columns, and the types with a fourth setting (ext/filter_page.c)
     const auto kFilterExtraColumn { 3 };
@@ -46,6 +49,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     noticeLabel.setFont (A8Type::parameterLabel ());
     noticeLabel.setText ("These settings are in a newer format than A8Manager knows. They are kept as they are.", juce::NotificationType::dontSendNotification);
     addChildComponent (noticeLabel);
+    addChildComponent (responseGraph);
 
     editLabel.setBorderSize ({ 0, 0, 0, 0 });
     editLabel.setJustificationType (juce::Justification::centredRight);
@@ -233,6 +237,28 @@ void ExtendedChannelPanel::updateCompPage (const ExtendedSettings& settings)
         page.findControl (name)->refresh (settings, channelIndex, zoneIndex, isCompressorOff);
 }
 
+void ExtendedChannelPanel::updateResponseGraph (const ExtendedSettings& settings)
+{
+    responseGraph.setVisible (isZonePage () && responseGraph.getHeight () >= kGraphMinimumHeight);
+    if (! isZonePage ())
+        return;
+    // the channel's, or the zone's own, or for a zone that follows its channel, the channel's in grey
+    const auto& channel { settings.channels [static_cast<size_t> (channelIndex)] };
+    const auto& zone { channel.zones [static_cast<size_t> (zoneIndex)] };
+    if (currentPageIndex == eqPage)
+    {
+        const auto showsZone { editZone && zone.eq.own };
+        const auto& eq { showsZone ? zone.eq : channel.eq };
+        responseGraph.showEq (eq, ! eq.on || (editZone && ! zone.eq.own));
+    }
+    else
+    {
+        const auto showsZone { editZone && zone.filter.own };
+        const auto& filter { showsZone ? zone.filter : channel.filter };
+        responseGraph.showFilter (filter, hasStereoRightChannel () && filter.right != 0, filter.type == 0 || (editZone && ! zone.filter.own));
+    }
+}
+
 bool ExtendedChannelPanel::hasStereoRightChannel ()
 {
     if (channelIndex + 1 >= ExtendedFirmware::kChannels)
@@ -364,6 +390,7 @@ void ExtendedChannelPanel::refresh ()
         control.refresh (*settings, channelIndex, zoneIndex, false);
     });
     updateEditControls (*settings);
+    updateResponseGraph (*settings);
     if (currentPageIndex == filterPage)
         updateFilterPage (*settings);
     else if (currentPageIndex == timeLockPage)
@@ -433,5 +460,11 @@ void ExtendedChannelPanel::resized ()
     editRow.removeFromRight (6);
     editLabel.setBounds (editRow.removeFromRight (40));
     for (auto& page : pages)
-        page.setBounds (kMargin, kPageY, getWidth () - kMargin * 2, std::max (page.getPreferredHeight (), getHeight () - kPageY));
+        page.setBounds (kMargin, kPageY, getWidth () - kMargin * 2, page.getPreferredHeight ());
+
+    // the graph takes the room under the EQ and filter pages, when there is enough
+    const auto graphY { kPageY + std::max (pages [eqPage].getPreferredHeight (), pages [filterPage].getPreferredHeight ()) + kGraphGap };
+    const auto graphHeight { getHeight () - graphY - kGraphBottomMargin };
+    responseGraph.setBounds (kMargin, graphY, getWidth () - kMargin * 2, std::max (graphHeight, 0));
+    responseGraph.setVisible (isZonePage () && graphHeight >= kGraphMinimumHeight);
 }
