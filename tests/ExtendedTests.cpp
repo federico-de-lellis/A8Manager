@@ -1,4 +1,5 @@
 #include "Assimil8or/Extended/ExtendedParameterList.h"
+#include "Assimil8or/Extended/ExtendedResponse.h"
 #include "Assimil8or/Extended/ExtendedSettings.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "Assimil8or/Preset/PresetProperties.h"
@@ -333,6 +334,64 @@ namespace
         std::cout << "PASS: every parameter reads back what is set, and shows the module's text\n";
     }
 
+    void testResponse ()
+    {
+        using namespace ExtendedResponse;
+        auto requireLevel = [] (double level, double expected, juce::String what)
+        {
+            require (std::abs (level - expected) < 0.02, what + " should be " + juce::String (expected, 3) + " dB, not " + juce::String (level, 3));
+        };
+        require (std::abs (getPosition (kMinimumHz)) < 1e-9 && std::abs (getPosition (kMaximumHz) - 1.0) < 1e-9 && std::abs (getFrequency (getPosition (1000.0)) - 1000.0) < 1e-6,
+                 "the graph's scale should run from 20 Hz to 20 kHz");
+
+        // the expected levels were worked out with a transcription of the firmware's src/eq_math.c and ext/filter_curve.c
+        ExtendedEq flat;
+        for (const auto hz : { 20.0, 1000.0, 20000.0 })
+            requireLevel (getEqLevel (flat, hz), 0.0, "a flat EQ at " + juce::String (hz));
+        ExtendedEq eq;
+        eq.on = true;
+        eq.hpf = 80;
+        eq.gain = { 30, -45, 100 };
+        eq.q = { 0, 12, 0 };
+        const std::vector<std::pair<double, double>> eqLevels { { 30.0, -22.58 }, { 80.0, -0.255 }, { 150.0, 1.344 }, { 1000.0, -4.498 }, { 10000.0, 4.953 }, { 15000.0, 9.222 } };
+        for (const auto& [hz, expected] : eqLevels)
+            requireLevel (getEqLevel (eq, hz), expected, "the EQ at " + juce::String (hz) + " Hz");
+        ExtendedEq midEq;
+        midEq.gain = { 0, 60, 0 };
+        requireLevel (getEqLevel (midEq, 1000.0), 6.0, "the Mid band's own bell at its frequency");
+        requireLevel (getEqLevel (midEq, 100.0), 0.065, "the Mid band's own bell three octaves away");
+
+        struct FilterCase { int type; int cutoff; int resonance; int extra; std::array<double, 3> levels; };
+        const std::vector<FilterCase> filterCases {
+            { 2, 677, 0, 50, { -0.086, -6.021, -20.181 } },  // LP 12, 6 dB down at the cutoff
+            { 1, 677, 0, 50, { -0.172, -12.041, -40.361 } }, // LP 24, 12 dB down
+            { 7, 638, 55, 50, { 0.762, -15.905, -0.674 } },  // Notch 24
+            { 9, 677, 30, 30, { -5.951, -1.842, -20.464 } }, // Band Stop
+            { 10, 677, 40, 70, { -5.948, -1.119, -9.32 } },  // Dual L/BP
+            { 5, 800, 80, 50, { -104.891, -24.421, 1.672 } } };
+        for (const auto& filterCase : filterCases)
+        {
+            ExtendedFilter filter;
+            filter.type = filterCase.type;
+            filter.cutoff = filterCase.cutoff;
+            filter.resonance = filterCase.resonance;
+            filter.extra = filterCase.extra;
+            const std::array<double, 3> frequencies { 100.0, 1000.0, 3000.0 };
+            for (auto index { 0 }; index < 3; ++index)
+                requireLevel (getFilterLevel (filter, frequencies [static_cast<size_t> (index)], false), filterCase.levels [static_cast<size_t> (index)],
+                              "filter type " + juce::String (filterCase.type) + " at " + juce::String (frequencies [static_cast<size_t> (index)]) + " Hz");
+        }
+        ExtendedFilter rightFilter;
+        rightFilter.type = 1;
+        rightFilter.cutoff = 638;
+        rightFilter.resonance = 55;
+        rightFilter.right = -12;
+        requireLevel (getFilterLevel (rightFilter, 700.0, true), -1.757, "the right side, 120 cents lower");
+        require (std::abs (getFilterLevel (rightFilter, 700.0, false) + 1.757) > 0.5, "the left side should not move with the right's offset");
+        require (std::abs (getFilterLevel (ExtendedFilter {}, 1000.0, false)) < 1e-9, "a filter that is Off is 0 dB");
+        std::cout << "PASS: the EQ and filter responses are the firmware's\n";
+    }
+
     void testExtensionDetection ()
     {
         const auto card { juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("A8ExtendedTests", "") };
@@ -353,7 +412,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --mix | --detect | --parameters");
+        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --mix | --detect | --parameters | --response");
         const juce::String selection { argv[1] };
         if (selection == "--frequencies")
             testFrequencies ();
@@ -371,6 +430,8 @@ int main (int argc, char** argv)
             testExtensionDetection ();
         else if (selection == "--parameters")
             testParameters ();
+        else if (selection == "--response")
+            testResponse ();
         else
             require (false, "Unknown test selection: " + selection);
     }

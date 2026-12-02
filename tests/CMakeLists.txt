@@ -46,6 +46,7 @@ target_sources(A8ManagerExtendedTests PRIVATE
     ExtendedTests.cpp
     ../Source/Assimil8or/Extended/ExtendedFirmware.cpp
     ../Source/Assimil8or/Extended/ExtendedParameterList.cpp
+    ../Source/Assimil8or/Extended/ExtendedResponse.cpp
     ../Source/Assimil8or/Extended/ExtendedSettings.cpp
     ../Source/Assimil8or/FileTypeHelpers.cpp
     ../Source/Assimil8or/Preset/ChannelProperties.cpp
@@ -79,7 +80,8 @@ add_test(NAME ExtendedMoves COMMAND A8ManagerExtendedTests --moves)
 add_test(NAME ExtendedMix COMMAND A8ManagerExtendedTests --mix)
 add_test(NAME ExtendedDetect COMMAND A8ManagerExtendedTests --detect)
 add_test(NAME ExtendedParameters COMMAND A8ManagerExtendedTests --parameters)
-set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedMix ExtendedDetect ExtendedParameters PROPERTIES TIMEOUT 60)
+add_test(NAME ExtendedResponse COMMAND A8ManagerExtendedTests --response)
+set_tests_properties(ExtendedFrequencies ExtendedRead ExtendedFormats ExtendedEdits ExtendedMoves ExtendedMix ExtendedDetect ExtendedParameters ExtendedResponse PROPERTIES TIMEOUT 60)
 
 # a8cli tests, when the command line tool is being built too
 if(A8MANAGER_BUILD_CLI)

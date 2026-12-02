@@ -100,6 +100,8 @@ set(ASSIMIL8OR_EXTENDED_FILES
     Source/Assimil8or/Extended/ExtendedFirmware.h
     Source/Assimil8or/Extended/ExtendedParameterList.cpp
     Source/Assimil8or/Extended/ExtendedParameterList.h
+    Source/Assimil8or/Extended/ExtendedResponse.cpp
+    Source/Assimil8or/Extended/ExtendedResponse.h
     Source/Assimil8or/Extended/ExtendedSettings.cpp
     Source/Assimil8or/Extended/ExtendedSettings.h)
 
