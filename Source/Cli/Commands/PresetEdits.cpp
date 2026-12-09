@@ -1,8 +1,10 @@
 #include "PresetEdits.h"
+#include "ExtendedParameters.h"
 #include "FileOps.h"
 #include "ParameterValues.h"
 #include "PresetPath.h"
 #include "Assimil8or/Assimil8orPreset.h"
+#include "Assimil8or/Extended/ExtendedSettings.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 
 namespace Cli
@@ -21,11 +23,12 @@ namespace Cli
                 return std::abs (first - second) <= tolerance * std::max (1.0, std::max (std::abs (first), std::abs (second)));
             };
             std::vector<FieldChange> fieldChanges;
-            auto compare = [&fieldChanges, &oldPresetVT, &newPresetVT, &areNear, tolerance] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex)
+            // the sections are looked up once for all of their parameters
+            auto compare = [&fieldChanges, &areNear, tolerance] (const ParameterInfo& parameterInfo, int channelIndex, int zoneIndex, juce::ValueTree oldSectionVT, juce::ValueTree newSectionVT)
             {
                 const ParameterTarget target { &parameterInfo, channelIndex, zoneIndex };
-                const auto oldValue { parameterInfo.getValue (target.getSection (oldPresetVT)) };
-                const auto newValue { parameterInfo.getValue (target.getSection (newPresetVT)) };
+                const auto oldValue { parameterInfo.getValue (oldSectionVT) };
+                const auto newValue { parameterInfo.getValue (newSectionVT) };
                 if (ParameterValues::areEqual (parameterInfo, oldValue, newValue))
                     return;
                 if (tolerance > 0.0)
@@ -40,19 +43,27 @@ namespace Cli
                 fieldChanges.push_back ({ target.getPath (), oldValue, newValue });
             };
 
-            for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                if (parameterInfo.scope == ParameterScope::preset)
-                    compare (parameterInfo, -1, -1);
+            auto compareSection = [&compare, &oldPresetVT, &newPresetVT] (ParameterScope scope, int channelIndex, int zoneIndex)
+            {
+                const auto oldSectionVT { ParameterTarget { nullptr, channelIndex, zoneIndex }.getSection (oldPresetVT) };
+                const auto newSectionVT { ParameterTarget { nullptr, channelIndex, zoneIndex }.getSection (newPresetVT) };
+                for (const auto& parameterInfo : ParameterSchema::getParameters ())
+                    if (parameterInfo.scope == scope)
+                        compare (parameterInfo, channelIndex, zoneIndex, oldSectionVT, newSectionVT);
+            };
+            compareSection (ParameterScope::preset, -1, -1);
             for (auto channelIndex { 0 }; channelIndex < kNumChannels; ++channelIndex)
             {
-                for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                    if (parameterInfo.scope == ParameterScope::channel)
-                        compare (parameterInfo, channelIndex, -1);
+                compareSection (ParameterScope::channel, channelIndex, -1);
                 for (auto zoneIndex { 0 }; zoneIndex < kNumZones; ++zoneIndex)
-                    for (const auto& parameterInfo : ParameterSchema::getParameters ())
-                        if (parameterInfo.scope == ParameterScope::zone)
-                            compare (parameterInfo, channelIndex, zoneIndex);
+                    compareSection (ParameterScope::zone, channelIndex, zoneIndex);
             }
+
+            // the extra lines kept from the end of the file that are not compared above, compared as text
+            const auto oldExtraLines { ExtendedSettings::fromPreset (oldPresetVT).getUncoveredText () };
+            const auto newExtraLines { ExtendedSettings::fromPreset (newPresetVT).getUncoveredText () };
+            if (oldExtraLines != newExtraLines)
+                fieldChanges.push_back ({ PresetEdits::kExtraLinesPath, oldExtraLines, newExtraLines });
             return fieldChanges;
         }
 
@@ -163,6 +174,18 @@ namespace Cli
 
                 for (const auto& target : resolvedPath.targets)
                 {
+                    if (target.parameterInfo->isExtended)
+                    {
+                        if (const auto extendedSettings { ExtendedSettings::fromPreset (editedPresetVT) }; ! extendedSettings.canEdit ())
+                            return CommandResult::failure (commandName, ErrorCode::refused, presetFile.getFileName () + "'s extended firmware settings are in format " +
+                                                           juce::String (extendedSettings.getFormat ()) + ", which is newer than A8Manager knows. they are kept as they are, but can not be edited",
+                                                           VarObject ().set ("path", target.getPath ()).set ("format", extendedSettings.getFormat ()));
+                        if (! ExtendedParameters::isExtendedFirmware (writeOptions.firmware, presetFile, loadedPreset.presetVT))
+                            return CommandResult::failure (commandName, ErrorCode::refused, target.getPath () + " is a setting of the extended firmware (Tallent Edition), which " +
+                                                           (writeOptions.firmware == Firmware::stock ? juce::String ("--firmware stock leaves out")
+                                                                                                     : "this preset and its card do not use. use --firmware extended to set it anyway"),
+                                                           VarObject ().set ("path", target.getPath ()).set ("firmware", ExtendedParameters::getFirmwareName (writeOptions.firmware)));
+                    }
                     auto sectionVT { target.getSection (editedPresetVT) };
                     juce::var newValue;
                     if (edit.resetToDefault)
@@ -196,7 +219,20 @@ namespace Cli
                 const auto savedValue { target.parameterInfo->getValue (target.getSection (savedPresetVT)) };
                 if (ParameterValues::areEqual (*target.parameterInfo, requestedValue, savedValue))
                     continue;
-                if (target.channelIndex >= 0 && ! PresetFiles::isChannelWritten (PresetProperties (editedPresetVT, PresetProperties::WrapperType::client,
+                if (target.parameterInfo->isExtended && target.zoneIndex >= 0)
+                {
+                    // a zone's EQ and filter settings are only kept when the zone has its own
+                    const auto& zone { ExtendedSettings::fromPreset (savedPresetVT).channels [static_cast<size_t> (target.channelIndex)].zones [static_cast<size_t> (target.zoneIndex)] };
+                    const auto isEq { target.parameterInfo->name.startsWith ("Eq") };
+                    if ((isEq && ! zone.eq.own) || (target.parameterInfo->name.startsWith ("Filter") && ! zone.filter.own))
+                    {
+                        warnings.addIfNotAlreadyThere ("channel " + juce::String (target.channelIndex + 1) + " zone " + juce::String (target.zoneIndex + 1) + " has no " +
+                                                       (isEq ? "EQ" : "filter") + " of its own, so its " + (isEq ? "Eq" : "Filter") + " settings are not saved. set " +
+                                                       (isEq ? "EqOwn" : "FilterOwn") + " On too");
+                        continue;
+                    }
+                }
+                if (target.channelIndex >= 0 && ! target.parameterInfo->isExtended && ! PresetFiles::isChannelWritten (PresetProperties (editedPresetVT, PresetProperties::WrapperType::client,
                                                                                                     PresetProperties::EnableCallbacks::no).getChannelVT (target.channelIndex)))
                     warnings.addIfNotAlreadyThere ("channel " + juce::String (target.channelIndex + 1) + " has no sample and only default settings, so it is not saved in the preset file");
                 else
@@ -214,9 +250,18 @@ namespace Cli
             juce::StringArray editedPaths;
             for (const auto& [target, requestedValue] : appliedValues)
                 editedPaths.add (target.getPath ());
+            // turning off a zone's own EQ or filter (extended firmware) is meant to drop the zone's EQ or filter settings
+            auto isDroppedWithOwnSetting = [&editedPaths] (const juce::String& path)
+            {
+                const auto name { path.fromLastOccurrenceOf (".", false, false) };
+                const auto zonePath { path.upToLastOccurrenceOf (".", true, false) };
+                if (! path.contains (".zone.") || name.endsWith ("Own"))
+                    return false;
+                return (name.startsWith ("Eq") && editedPaths.contains (zonePath + "EqOwn")) || (name.startsWith ("Filter") && editedPaths.contains (zonePath + "FilterOwn"));
+            };
             juce::Array<juce::var> unintendedChanges;
             for (const auto& fieldChange : fieldChanges)
-                if (! editedPaths.contains (fieldChange.path))
+                if (! editedPaths.contains (fieldChange.path) && ! isDroppedWithOwnSetting (fieldChange.path))
                     unintendedChanges.add (VarObject ().set ("path", fieldChange.path).set ("old", fieldChange.oldValue).set ("new", fieldChange.newValue));
             if (! unintendedChanges.isEmpty () && ! writeOptions.allowDataLoss)
             {

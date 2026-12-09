@@ -86,6 +86,8 @@ namespace Cli
                                     juce::String (static_cast<int> (preset ["samples"])) + " samples" };
                 if (const auto numParseErrors { static_cast<int> (preset ["parseErrors"]) }; numParseErrors > 0)
                     line += ", " + juce::String (numParseErrors) + " parse errors";
+                if (const auto numExtraLines { static_cast<int> (preset ["extraLines"]) }; numExtraLines > 0)
+                    line += ", " + juce::String (numExtraLines) + " extra lines";
                 writeLine (out, line);
             }
         }
@@ -106,6 +108,12 @@ namespace Cli
                     writeLine (out, "  Zone " + zone ["zone"].toString () + ":");
                     printParameters (out, ParameterScope::zone, zone ["parameters"], 2);
                 }
+            }
+            if (const auto& extraLines { *data ["otherExtraLines"].getArray () }; ! extraLines.isEmpty ())
+            {
+                writeLine (out, "Other extra lines (kept as they are):");
+                for (const auto& extraLine : extraLines)
+                    writeLine (out, "  " + extraLine.toString ());
             }
         }
 
@@ -306,6 +314,7 @@ namespace Cli
             writeOptions.dryRun = globalOptions.dryRun;
             writeOptions.allowParseErrors = parsedArgs.hasFlag ("--allow-parse-errors");
             writeOptions.allowDataLoss = parsedArgs.hasFlag ("--allow-data-loss");
+            writeOptions.firmware = globalOptions.firmware;
             return writeOptions;
         }
 
@@ -362,11 +371,12 @@ namespace Cli
         add ("preset", "show", "<preset-file> [--all] [--channel N]",
              "show a preset's settings (only values that differ from the defaults, unless --all)",
              { "--channel" }, { "--all" }, 1, 1,
-             [] (const ParsedArgs& parsedArgs, const GlobalOptions&)
+             [] (const ParsedArgs& parsedArgs, const GlobalOptions& globalOptions)
              {
                  PresetCommands::ShowArgs showArgs;
                  showArgs.presetFile = getFileArgument (parsedArgs.positionals [0]);
                  showArgs.includeDefaults = parsedArgs.hasFlag ("--all");
+                 showArgs.firmware = globalOptions.firmware;
                  CommandResult error;
                  if (! getNumberOption (parsedArgs, "--channel", "preset.show", showArgs.channel, error))
                      return error;

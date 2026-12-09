@@ -14,6 +14,14 @@ namespace Cli
         zone
     };
 
+    // the firmware a preset is for. automatic decides from the preset and the card (see ExtendedParameters)
+    enum class Firmware
+    {
+        automatic,
+        stock,
+        extended
+    };
+
     enum class ParameterType
     {
         integer,          // int
@@ -36,6 +44,12 @@ namespace Cli
         ParameterType type;
         juce::StringArray labels;
         bool allowsRelativeCvInputs { true }; // 0A, 0B, 0C are only valid for channel parameters
+        // a setting of the extended firmware, kept in the preset's extra lines. its range and description are given here, as
+        // it is not in the parameter presets or the application's tooltips
+        bool isExtended { false };
+        juce::var minimum;
+        juce::var maximum;
+        juce::String description;
         std::function<juce::var (juce::ValueTree)> getValue;
         std::function<void (juce::ValueTree, const juce::var&)> setValue;
     };
