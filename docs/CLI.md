@@ -355,7 +355,7 @@ Checks a card, or a copy of one, with the application's validator checks:
 - sample formats;
 - memory use.
 
-It also lists macOS metadata, which A8Manager's own validator can not see, because macOS hides `._` files from it. When errors remain it exits with 5, and still reports the results.
+It also lists macOS metadata (`._` files, `.DS_Store`, ...), as warnings with a `removeMacMetadata` fix, as A8Manager's validator does. When errors remain it exits with 5, and still reports the results.
 
 | Option | Fix |
 |---|---|

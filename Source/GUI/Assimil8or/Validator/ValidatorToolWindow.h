@@ -17,6 +17,7 @@ private:
     ChromeButton convertAllButton { "CONVERT ALL" };
     ChromeButton locateAllButton { "LOCATE ALL" };
     ChromeButton renameAllButton { "RENAME ALL" };
+    ChromeButton cleanMacMetadataButton { "CLEAN MACOS" };
     ChromeButton viewInfoButton { "INFO" };
     ChromeButton viewWarningButton { "WARNING" };
     ChromeButton viewErrorButton { "ERROR" };

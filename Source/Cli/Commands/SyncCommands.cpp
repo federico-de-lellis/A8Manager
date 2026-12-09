@@ -1,5 +1,5 @@
 #include "SyncCommands.h"
-#include "DirectoryScan.h"
+#include "Assimil8or/DirectoryScan.h"
 #include "FileOps.h"
 #include "Assimil8or/FileTypeHelpers.h"
 

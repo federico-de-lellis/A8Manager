@@ -20,9 +20,11 @@ public:
     void enableConvertAll (bool enabled, bool includeSelfCallback);
     void enableLocateAll (bool enabled, bool includeSelfCallback);
     void enableRenameAll (bool enabled, bool includeSelfCallback);
+    void enableCleanMacMetadata (bool enabled, bool includeSelfCallback);
     void triggerConvertAll (bool includeSelfCallback);
     void triggerLocateAll (bool includeSelfCallback);
     void triggerRenameAll (bool includeSelfCallback);
+    void triggerCleanMacMetadata (bool includeSelfCallback);
 
     bool getViewInfo ();
     bool getViewWarning ();
@@ -30,6 +32,7 @@ public:
     bool getEnabledRenameAll ();
     bool getEnabledLocateAll ();
     bool getEnabledConvertAll ();
+    bool getEnabledCleanMacMetadata ();
 
     std::function<void (bool shouldFilter)> onViewInfoChange;
     std::function<void (bool shouldFilter)> onViewWarningChange;
@@ -37,9 +40,11 @@ public:
     std::function<void (bool enabled)> onEnableConvertAllChange;
     std::function<void (bool enabled)> onEnableLocateAllChange;
     std::function<void (bool enabled)> onEnableRenameAllChange;
+    std::function<void (bool enabled)> onEnableCleanMacMetadataChange;
     std::function<void ()> onConvertAllTrigger;
     std::function<void ()> onLocateAllTrigger;
     std::function<void ()> onRenameAllTrigger;
+    std::function<void ()> onCleanMacMetadataTrigger;
 
     static inline const juce::Identifier ValidatorComponentTypeId { "ValidatorComponent" };
     static inline const juce::Identifier ViewInfoPropertyId         { "viewInfo" };
@@ -48,9 +53,11 @@ public:
     static inline const juce::Identifier EnableConvertAllPropertyId { "enableConvertAll" };
     static inline const juce::Identifier EnableLocateAllPropertyId  { "enableLocateAll" };
     static inline const juce::Identifier EnableRenameAllPropertyId  { "enableRenameAll" };
+    static inline const juce::Identifier EnableCleanMacMetadataPropertyId { "enableCleanMacMetadata" };
     static inline const juce::Identifier ConvertAllPropertyId       { "convertAll" };
     static inline const juce::Identifier LocateAllPropertyId        { "locateAll" };
     static inline const juce::Identifier RenameAllPropertyId        { "renameAll" };
+    static inline const juce::Identifier CleanMacMetadataPropertyId { "cleanMacMetadata" };
 
     void initValueTree ();
     void processValueTree () {}

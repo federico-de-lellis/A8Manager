@@ -1,5 +1,6 @@
 #include "FixerHelpers.h"
 #include "../Assimil8orPreset.h"
+#include "../DirectoryScan.h"
 #include "../FileTypeHelpers.h"
 #include "../Preset/PresetProperties.h"
 
@@ -65,6 +66,8 @@ namespace FixerHelpers
 
         if (! sampleFile.moveFileTo (newFile))
             return "Unable to rename '" + sampleFile.getFileName () + "' to '" + newFile.getFileName () + "'";
+        // on a card, macOS renames the sample's ._ file with it
+        DirectoryScan::removeAppleDoubleFile (newFile);
 
         juce::StringArray presetsNotSaved;
         for (const auto& reference : references)
@@ -78,6 +81,7 @@ namespace FixerHelpers
             Assimil8orPreset assimil8orPreset;
             if (! reference.presetFile.replaceWithText (assimil8orPreset.getFileContents (reference.presetFile, reference.presetVT)))
                 presetsNotSaved.add (reference.presetFile.getFileName ());
+            DirectoryScan::removeAppleDoubleFile (reference.presetFile);
         }
         if (! presetsNotSaved.isEmpty ())
             return "'" + sampleFile.getFileName () + "' was renamed to '" + newFile.getFileName () + "', but these presets that use it could not be saved: " + presetsNotSaved.joinIntoString (", ");
@@ -94,6 +98,7 @@ namespace FixerHelpers
         const auto newFolder { getAutoRenamedFile (fileToRename, kMaxFolderNameLength) };
         if (! fileToRename.moveFileTo (newFolder))
             return "Unable to rename '" + fileToRename.getFileName () + "' to '" + newFolder.getFileName () + "'";
+        DirectoryScan::removeAppleDoubleFile (newFolder);
         return {};
     }
 
@@ -121,6 +126,19 @@ namespace FixerHelpers
         if (const auto invalidCharacters { name.removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
             return "'" + name + "' has characters the Assimil8or does not accept: '" + invalidCharacters + "'";
         return {};
+    }
+
+    juce::StringArray removeMacMetadata (const std::vector<juce::File>& files)
+    {
+        juce::StringArray errors;
+        for (const auto& file : files)
+        {
+            if (! DirectoryScan::isMacMetadata (file) || ! file.existsAsFile ())
+                continue;
+            if (! file.deleteFile ())
+                errors.add ("Unable to delete '" + file.getFullPathName () + "'. macOS may be using it: eject and reinsert the card, then try again");
+        }
+        return errors;
     }
 
     bool isRenamedBefore (const juce::File& first, const juce::File& second)

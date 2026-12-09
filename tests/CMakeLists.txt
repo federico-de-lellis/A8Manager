@@ -7,6 +7,7 @@ target_sources(A8ManagerRegressionTests PRIVATE
     ../Source/Assimil8or/Assimil8orPreset.cpp
     ../Source/Assimil8or/FileTypeHelpers.cpp
     ../Source/Assimil8or/Audio/AudioManager.cpp
+    ../Source/Assimil8or/DirectoryScan.cpp
     ../Source/Assimil8or/Preset/ChannelProperties.cpp
     ../Source/Assimil8or/Preset/ParameterPresetListProperties.cpp
     ../Source/Assimil8or/Preset/ParameterPresetsSingleton.cpp
@@ -107,6 +108,8 @@ if(A8MANAGER_BUILD_CLI)
     add_test(NAME CliRoundTrip COMMAND A8CliTests --round-trip)
     # set A8_REAL_PRESETS_DIR to also check a folder of real presets, otherwise this test is skipped
     add_test(NAME CliRoundTripRealPresets COMMAND A8CliTests --round-trip-real)
+    # set A8_FAT_DIR to a folder on a FAT or exFAT volume to check that writes there leave no ._ files, otherwise this test is skipped
+    add_test(NAME CliFatVolume COMMAND A8CliTests --fat-volume)
     add_test(NAME CliPresetEdit COMMAND A8CliTests --preset-edit)
     add_test(NAME CliPresetFiles COMMAND A8CliTests --preset-files)
     add_test(NAME CliExtended COMMAND A8CliTests --extended)
@@ -124,5 +127,5 @@ if(A8MANAGER_BUILD_CLI)
     set_tests_properties(CliSmokeJson PROPERTIES PASS_REGULAR_EXPRESSION "\"schemaVersion\": 1")
     add_test(NAME CliSmokeNotFound COMMAND a8cli preset show "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/prst999.yml")
     set_tests_properties(CliSmokeNotFound PROPERTIES WILL_FAIL TRUE)
-    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliExtended CliExtendedGolden CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
+    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliFatVolume CliPresetEdit CliPresetFiles CliExtended CliExtendedGolden CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
 endif()

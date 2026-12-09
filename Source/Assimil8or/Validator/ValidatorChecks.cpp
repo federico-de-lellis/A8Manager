@@ -1,5 +1,6 @@
 #include "ValidatorChecks.h"
 #include "../Assimil8orPreset.h"
+#include "../DirectoryScan.h"
 #include "../Extended/ExtendedSettings.h"
 #include "../FileTypeHelpers.h"
 #include "oolib/Debug/DebugLog.h"
@@ -159,7 +160,15 @@ std::tuple<uint64_t, std::optional<std::map<juce::String, uint64_t>>> ValidatorC
                                                          ValidatorResultProperties::WrapperType::client, ValidatorResultProperties::EnableCallbacks::no);
 
     LogValidation ("File: " + file.getFileName ());
-    if (file.getFileName ().startsWithChar ('.'))
+    if (DirectoryScan::isMacMetadata (file))
+    {
+        // macOS writes these next to the files on a card (._ files hold a file's attributes). the module does not use them
+        LogValidation ("  File (macOS metadata)");
+        validatorResultProperties.update (ValidatorResultProperties::ResultTypeWarning, "[macOS metadata, not used by the Assimil8or]", false);
+        validatorResultProperties.addFixerEntry (FixerEntryProperties::FixerTypeRemoveMacMetadata, file.getFullPathName ());
+        return {};
+    }
+    else if (file.getFileName ().startsWithChar ('.'))
     {
         // ignore file
         LogValidation ("  File (ignored)");

@@ -31,6 +31,9 @@ namespace FixerHelpers
     // why name can not be a file's or folder's name on the Assimil8or: it is longer than maxNameLength (which includes the
     // extension), or has characters the module does not accept. empty when it can
     juce::String getNameProblem (const juce::String& name, int maxNameLength);
+    // deletes the macOS metadata files among files (._ files, .DS_Store, ...), which the validator offers to remove. they
+    // are deleted, not moved to the trash, which on a card would add a .Trashes folder. returns why any were not deleted
+    juce::StringArray removeMacMetadata (const std::vector<juce::File>& files);
     // the order renames are made in: files, then folders, the deepest first, so a rename never moves something still to be renamed
     bool isRenamedBefore (const juce::File& first, const juce::File& second);
 

@@ -24,6 +24,7 @@ public:
     static inline const juce::String FixerTypeRenameFolder { "renameFolder" };
     static inline const juce::String FixerTypeConvert      { "convert" };
     static inline const juce::String FixerTypeFileNotFound { "fileNotFound" };
+    static inline const juce::String FixerTypeRemoveMacMetadata { "removeMacMetadata" };
 
     static inline const juce::Identifier FixerEntryTypeId { "FixerEntry" };
     static inline const juce::Identifier FixTypePropertyId     { "type" };

@@ -1,6 +1,7 @@
 #include "PresetListComponent.h"
 #include "../../Theme/A8ColourIds.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
+#include "../../../Assimil8or/DirectoryScan.h"
 #include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/PresetManagerProperties.h"
 #include "../../../Assimil8or/Preset/ParameterPresetsSingleton.h"
@@ -408,6 +409,9 @@ void PresetListComponent::swapPresets (int fromRow, int toRow)
         newFile.withFileExtension ("tmp").moveFileTo (oldFile);
     }
 
+    // on a card, macOS renames a file's ._ file with it
+    DirectoryScan::removeAppleDoubleFile (newFile);
+    DirectoryScan::removeAppleDoubleFile (oldFile);
     // a renamed file still holds its old number, so it is given the one of its new name
     Assimil8orPreset::renumber (newFile);
     if (moveToPresetExists)

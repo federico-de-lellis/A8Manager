@@ -47,11 +47,14 @@ private:
     int renameFoldersCount { 0 };
     int convertCount { 0 };
     int missingFileCount { 0 };
+    int macMetadataCount { 0 };
 
     void autoRename (juce::File fileToRename);
     void autoConvertAll ();
     void autoLocateAll ();
     void autoRenameAll ();
+    void cleanMacMetadata (std::vector<juce::File> files);
+    void cleanMacMetadataAll ();
     void buildQuickLookupList ();
     void convert (juce::File file);
     void handleLocatedFiles (std::vector<std::tuple <juce::File, juce::File>>& locatedFiles);

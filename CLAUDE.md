@@ -35,6 +35,12 @@ Built files are in `cmake_build_dev`:
 A8_REAL_PRESETS_DIR="$PWD/test_data/UserCardBackup" ctest --test-dir cmake_build_dev -R CliRoundTripRealPresets -V
 ```
 
+**FAT volume.** To check that what the application writes on a card leaves no `._` files, point `A8_FAT_DIR` at a folder on a FAT or exFAT volume (a disk image made with `hdiutil create -fs MS-DOS` will do; never the real card without the user's OK):
+
+```sh
+A8_FAT_DIR=/Volumes/A8FATTEST ctest --test-dir cmake_build_dev -R CliFatVolume -V
+```
+
 ## Architecture
 
 ### 1. Core: `Source/Assimil8or/`
@@ -48,7 +54,7 @@ UI-free. Both the application and `a8cli` use it.
 | Editing | `Editor/EditManager` assigns samples, holds the zone tools, the minimum voltage rules, balance, and channel cloning. `Editor/SampleManager` provides sample metadata. Both moved out of `Source/GUI`. |
 | Audio | `Audio/AudioManager`: `stageSampleForPreset` copies or converts samples into a preset folder, plus split stereo, mix to mono, and readers. |
 | Validation | `Assimil8orValidator` is the threaded validator used by the application. `Validator/ValidatorChecks` holds the actual checks, and runs on any thread. `Fixer/FixerHelpers` works out the automatic rename, renames a sample and updates the presets that use it, and finds those presets. |
-| Other | `MidiSetup/MidiSetupFile` (`midi1.yml` to `midi9.yml`), `PresetArchive` (zip export and import), `FileTypeHelpers` (file names, valid characters), `Trash` (moves files to the trash, through a handler tests replace). |
+| Other | `MidiSetup/MidiSetupFile` (`midi1.yml` to `midi9.yml`), `PresetArchive` (zip export and import), `FileTypeHelpers` (file names, valid characters), `Trash` (moves files to the trash, through a handler tests replace), `DirectoryScan` (lists folders with `std::filesystem`, because JUCE's iterator on macOS hides `._` files; finds macOS metadata; removes a written file's `._` file on FAT and exFAT). |
 | Extended firmware | `Extended/ExtendedSettings` reads and writes the extended firmware's (Tallent Edition) settings from a preset's `extraLines`, in its order and with its limits. `Extended/ExtendedFirmware` holds its ranges, defaults, frequency steps, and the module's texts. `Extended/ExtendedParameterList` lists every setting as a parameter (name, range, labels, units, page, typed values), for a8cli and the editor. `Extended/ExtendedResponse` works out the EQ's and filter's response for the graphs. See `docs/ExtendedFirmware.md`. |
 
 ### 2. Command layer: `Source/Cli/Commands/`
@@ -63,7 +69,7 @@ Each command is a plain function taking an args struct and returning a `CommandR
 | `PresetEdits` | The write pipeline: edit a copy, render with `Assimil8orPreset::getFileContents`, parse it back, diff, refuse lost values, and write only if something changed. Also `writePresetFile` and `saveEditedPreset`. |
 | `EditSession` | Sets up AppProperties, the edit preset, AudioManager, EditManager, and SampleManager the way `Main.cpp` does, without a UI. |
 | Commands | `*Commands.cpp`: Preset, PresetEdit, PresetFile, Sample, Zone, Build, Midi, Validate, Sync. |
-| Helpers | `FileOps`: data-only copies, an overridable trash, `._` removal on FAT. `DirectoryScan` lists folders with `std::filesystem`, because JUCE's iterator on macOS hides `._` files. |
+| Helpers | `FileOps`: data-only copies, and the command layer's way into the core's trash and `._` removal. |
 
 ### 3. Front end: `Source/Cli/`
 
@@ -125,8 +131,8 @@ For agents:
 - Never pass `--allow-data-loss`, `--overwrite`, `--replace`, `--delete`, or `--yes` without the user asking for it.
 - Edit a local mirror of the card, and copy it with `sync`.
 
-## Known issues in the application (not fixed, candidates for upstream)
+## Known issues in the application
 
-- On macOS, the folder listing (JUCE through NSFileManager) hides `._` files, so the validator never reports them. Files the application writes to a card get `._` files.
+None known.
 
-Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets. Saving also dropped the lines the extended firmware (Tallent Edition) appends to presets; they are now kept. In the preset list, Move up/down left the moved files with their old numbers, and saving the edited preset after a move overwrote the preset that took its file; Paste asked before overwriting according to the selected preset, not the one it pastes over (the pasted number was already right). A channel's Revert put back channel 1's settings, whichever channel it was; it now reverts that channel, through `EditManager::revertChannelSettings`. The validator window's Rename and Auto Rename left the presets that use a renamed sample with its old name, Auto Rename shortened folders to 47 characters (31), and Auto Rename All could rename a folder before the files in it. They now go through `FixerHelpers::renameSample` and `FixerHelpers::autoRename`, which rename in a8cli's order and update the presets. The Rename dialog also dropped the extension of a name typed without one; it now keeps the file's, through `FixerHelpers::getNameKeepingExtension`. It also took names longer than the limit once the extension was added, and characters the module does not accept; OK is now enabled only when `FixerHelpers::getNameProblem` finds nothing. For a preset's sample it could not read, the validator gave the preset file's size; it now gives the sample's. Exporting a zip over an existing file appended to it, and importing a zip replaced samples already in the folder; `PresetArchive` now replaces the zip, and imports nothing when a sample there has other contents. Deleting a folder in the file view was permanent and failed for folders that are not empty; it now moves the folder to the trash through `Trash::moveToTrash`.
+Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets. Saving also dropped the lines the extended firmware (Tallent Edition) appends to presets; they are now kept. In the preset list, Move up/down left the moved files with their old numbers, and saving the edited preset after a move overwrote the preset that took its file; Paste asked before overwriting according to the selected preset, not the one it pastes over (the pasted number was already right). A channel's Revert put back channel 1's settings, whichever channel it was; it now reverts that channel, through `EditManager::revertChannelSettings`. The validator window's Rename and Auto Rename left the presets that use a renamed sample with its old name, Auto Rename shortened folders to 47 characters (31), and Auto Rename All could rename a folder before the files in it. They now go through `FixerHelpers::renameSample` and `FixerHelpers::autoRename`, which rename in a8cli's order and update the presets. The Rename dialog also dropped the extension of a name typed without one; it now keeps the file's, through `FixerHelpers::getNameKeepingExtension`. It also took names longer than the limit once the extension was added, and characters the module does not accept; OK is now enabled only when `FixerHelpers::getNameProblem` finds nothing. For a preset's sample it could not read, the validator gave the preset file's size; it now gives the sample's. Exporting a zip over an existing file appended to it, and importing a zip replaced samples already in the folder; `PresetArchive` now replaces the zip, and imports nothing when a sample there has other contents. Deleting a folder in the file view was permanent and failed for folders that are not empty; it now moves the folder to the trash through `Trash::moveToTrash`. On macOS the validator never saw the `._` files macOS writes to a card, and the files the application wrote there got them; the validator now lists them with a fix that deletes them (and CLEAN MACOS for all), and the application removes the `._` file of what it writes, through `DirectoryScan`.

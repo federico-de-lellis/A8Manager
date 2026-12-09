@@ -1,5 +1,6 @@
 #include "PresetArchive.h"
 #include "Assimil8orPreset.h"
+#include "DirectoryScan.h"
 
 namespace PresetArchive
 {
@@ -30,6 +31,7 @@ namespace PresetArchive
             written = outputStream != nullptr && exportContainerBuilder.writeToStream (*outputStream, nullptr);
         }
         written = written && temporaryArchive.overwriteTargetFileWithTemporary ();
+        DirectoryScan::removeAppleDoubleFile (archiveFile);
         // clean up temp folder
         tempFolder.deleteRecursively ();
         return written;
@@ -68,6 +70,8 @@ namespace PresetArchive
             {
                 // extract this file into the sample folder
                 importContainerReader.uncompressEntry (curEntryIndex, sampleFolder, false);
+                // macOS gives a file written on a card a ._ file for its attributes, which the module does not use
+                DirectoryScan::removeAppleDoubleFile (sampleFolder.getChildFile (entry->filename));
             }
         }
         return {};
