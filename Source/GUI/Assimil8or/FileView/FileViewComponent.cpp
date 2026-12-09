@@ -3,6 +3,7 @@
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
 #include "../../../Assimil8or/FileTypeHelpers.h"
+#include "../../../Assimil8or/Trash.h"
 #include "oolib/Properties/PersistentRootProperties.h"
 #include "oolib/Properties/RuntimeRootProperties.h"
 #include "oolib/ValueTree/ValueTreeHelpers.h"
@@ -398,10 +399,11 @@ void FileViewComponent::listBoxItemClicked (int row, [[maybe_unused]] const juce
                                                                                          {
                                                                                              if (option == 0) // no
                                                                                                  return;
-                                                                                             if (! directoryEntry.deleteFile ())
-                                                                                             {
-                                                                                                // TODO handle delete error
-                                                                                             }
+                                                                                             // to the trash, as files are, with what is in it. deleteFile only removed empty folders, for good
+                                                                                             if (! Trash::moveToTrash (directoryEntry))
+                                                                                                 juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "DELETE FOLDER",
+                                                                                                                                         "Unable to move the folder '" + directoryEntry.getFileName () + "' to the trash", {}, nullptr,
+                                                                                                                                         juce::ModalCallbackFunction::create ([] (int) {}));
                                                                                          }));
             });
             pm.showMenuAsync ({});
