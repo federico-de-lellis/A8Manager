@@ -55,6 +55,58 @@ namespace FixerHelpers
         return references;
     }
 
+    juce::String renameSample (juce::File sampleFile, juce::File newFile)
+    {
+        // check the presets can be saved before anything is renamed
+        const auto references { findSampleReferences (sampleFile.getParentDirectory (), sampleFile.getFileName ()) };
+        for (const auto& reference : references)
+            if (reference.hasParseErrors)
+                return "'" + reference.presetFile.getFileName () + "' uses '" + sampleFile.getFileName () + "', but has lines that could not be read, which saving it would lose";
+
+        if (! sampleFile.moveFileTo (newFile))
+            return "Unable to rename '" + sampleFile.getFileName () + "' to '" + newFile.getFileName () + "'";
+
+        juce::StringArray presetsNotSaved;
+        for (const auto& reference : references)
+        {
+            PresetProperties presetProperties (reference.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+            for (const auto& [channelIndex, zoneIndex] : reference.zones)
+            {
+                ChannelProperties channelProperties (presetProperties.getChannelVT (channelIndex), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
+                ZoneProperties (channelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no).setSample (newFile.getFileName (), false);
+            }
+            Assimil8orPreset assimil8orPreset;
+            if (! reference.presetFile.replaceWithText (assimil8orPreset.getFileContents (reference.presetFile, reference.presetVT)))
+                presetsNotSaved.add (reference.presetFile.getFileName ());
+        }
+        if (! presetsNotSaved.isEmpty ())
+            return "'" + sampleFile.getFileName () + "' was renamed to '" + newFile.getFileName () + "', but these presets that use it could not be saved: " + presetsNotSaved.joinIntoString (", ");
+        return {};
+    }
+
+    juce::String autoRename (juce::File fileToRename)
+    {
+        const auto kMaxFileNameLength { 47 };
+        const auto kMaxFolderNameLength { 31 };
+        if (! fileToRename.isDirectory ())
+            return renameSample (fileToRename, getAutoRenamedFile (fileToRename, kMaxFileNameLength));
+
+        const auto newFolder { getAutoRenamedFile (fileToRename, kMaxFolderNameLength) };
+        if (! fileToRename.moveFileTo (newFolder))
+            return "Unable to rename '" + fileToRename.getFileName () + "' to '" + newFolder.getFileName () + "'";
+        return {};
+    }
+
+    juce::StringArray autoRename (std::vector<juce::File> filesToRename)
+    {
+        std::stable_sort (filesToRename.begin (), filesToRename.end (), isRenamedBefore);
+        juce::StringArray errors;
+        for (const auto& file : filesToRename)
+            if (const auto error { autoRename (file) }; error.isNotEmpty ())
+                errors.add (error);
+        return errors;
+    }
+
     bool isRenamedBefore (const juce::File& first, const juce::File& second)
     {
         if (first.isDirectory () != second.isDirectory ())
