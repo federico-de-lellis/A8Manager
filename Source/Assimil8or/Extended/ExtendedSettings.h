@@ -80,6 +80,7 @@ struct ExtendedChannelSettings
     ExtendedGrain grain;
     ExtendedTimeLock timeLock;
     std::vector<int> mixValues; // the channel's compressor, sends, send routes, and send point, in a fixed order
+    std::array<uint8_t, ExtendedFirmware::kChannelPlaybackBytes> playbackBytes {}; // the channel's playback direction and Poly
 };
 
 class ExtendedSettings
@@ -103,6 +104,7 @@ public:
     bool hasSettings () const;
     bool hasChannelSettings (int channelIndex) const;
     bool hasZoneSettings (int channelIndex, int zoneIndex) const;
+    // the mix settings, not the bytes after them (from version 1.3.0, Poly and playback direction)
     bool hasMixEffects () const;
     // the mix effects as the firmware uses them: its defaults when the preset has none. a format other than kMixFormat (ie. a
     // newer one) is used as the defaults too, and is kept as text

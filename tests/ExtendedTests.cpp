@@ -225,6 +225,26 @@ namespace
 
         const auto outOfRange { ExtendedSettings::fromText ("ExtrasFormat : 3\nMixFX1 : 1 20 20 4 3 0 0 100 0 0 20 4 3 0 0 100") };
         require (outOfRange.problems.size () == 1 && outOfRange.getMixValue (getMixCompOffset (0, compRatio)) == 20, "mix values outside the ranges should be kept, and reported");
+        // from version 1.3.0, the bytes after the mix settings hold each channel's Poly and playback direction. a mix edit keeps
+        // them, as the firmware's mix_edit does, and they move with a channel copy (ext/records.c)
+        const juce::String polyLine { "MixFX15 : 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0" };
+        const juce::String directionLine { "MixFX16 : 2 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0" };
+        auto playback { ExtendedSettings::fromText ("ExtrasFormat : 3\n" + polyLine + "\n" + directionLine) };
+        require (playback.problems.isEmpty () && ! playback.hasMixEffects () && playback.hasSettings () && playback.getMixValue (getMixBusOffset (reverbDecay)) == 25,
+                 "Poly and direction alone are not mix settings, and the mix settings are the defaults");
+        const auto playbackText { playback.getUncoveredText () };
+        playback.setMixValue (getMixBusOffset (reverbDecay), 50);
+        auto playbackLines { juce::StringArray::fromLines (playback.toText ()) };
+        require (playback.hasMixEffects () && playbackLines.contains (polyLine) && playbackLines.contains (directionLine) && playbackLines.contains ("MixFX6 : 0 0 0 0 0 0 0 0 0 1 50 20 80 40 50 5") &&
+                 playback.getUncoveredText () == playbackText, "a mix edit should keep Poly and direction:\n" + playback.toText ());
+        playback.setMixValue (getMixBusOffset (reverbDecay), 25);
+        playbackLines = juce::StringArray::fromLines (playback.toText ());
+        require (! playback.hasMixEffects () && playbackLines.contains (polyLine) && playbackLines.contains (directionLine) && ! playbackLines.contains ("MixFX1 : 1 0 20 4 3 0 0 100 0 0 20 4 3 0 0 100"),
+                 "the mix settings back at their defaults should leave Poly and direction:\n" + playback.toText ());
+        playback.copyChannelSettings (0, 2);
+        playbackLines = juce::StringArray::fromLines (playback.toText ());
+        require (playbackLines.contains ("MixFX15 : 0 0 0 0 0 0 0 0 1 0 1 0 0 0 0 0") && playbackLines.contains ("MixFX16 : 2 4 0 0 2 4 0 0 0 0 0 0 0 0 0 0") && ! playback.hasMixEffects (),
+                 "a channel copy should move its Poly and direction, and write no mix settings:\n" + playback.toText ());
         std::cout << "PASS: the mix effects read as the firmware's defaults, and edits write them\n";
     }
 

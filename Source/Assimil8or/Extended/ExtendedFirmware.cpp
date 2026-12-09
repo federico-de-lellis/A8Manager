@@ -91,6 +91,8 @@ namespace ExtendedFirmware
         const auto kMixSendRouteOffset { 101 };
         const auto kMixBusRouteOffset { 133 };
         const auto kMixSendPointOffset { 153 };
+        const auto kPolyOffset { 232 };
+        const auto kDirectionOffset { 240 };
     }
 
     const MixRange& getMixCompRange (int compField)
@@ -116,6 +118,8 @@ namespace ExtendedFirmware
     int getMixSendPointOffset (int channelIndex) { return kMixSendPointOffset + channelIndex; }
     int getMixSendRouteOffset (int channelIndex, bool isDelay) { return kMixSendRouteOffset + channelIndex * 4 + (isDelay ? 2 : 0); }
     int getMixBusRouteOffset (int busRoute) { return kMixBusRouteOffset + busRoute * 2; }
+    int getPolyOffset (int channelIndex) { return kPolyOffset + channelIndex; }
+    int getDirectionOffset (int channelIndex) { return kDirectionOffset + channelIndex * 2; }
 
     const std::array<uint8_t, kMixEffectsBytes>& getMixDefaults ()
     {

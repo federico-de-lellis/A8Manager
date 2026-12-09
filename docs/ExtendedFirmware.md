@@ -46,6 +46,10 @@ The `MixFX` bytes are the firmware's `struct mix_settings` (`ext/mix_fx.h`). Byt
 | 101 to 132 | channel 1 to 8 send CV routes: source and amount for the reverb send, then the delay send |
 | 133 to 152 | CV routes for decay, damp, reverb level, delay time, feedback, low cut, high cut, delay level, chorus rate, chorus depth |
 | 153 to 160 | channel 1 to 8 send points: 0 Post (after the channel's level and mute), 1 Pre |
+| 232 to 239 | from version 1.3.0: channel 1 to 8 Poly, 1 On (`MixFX15`) |
+| 240 to 255 | from version 1.3.0: channel 1 to 8 playback direction, 2 bytes each: flags (2 Ping-Pong), and the Reverse CV source + 4, 0 Off (`MixFX16`) |
+
+Poly and the playback direction are not mix settings. They are kept whatever byte 0 is: a mix edit that starts from the defaults keeps them, as the firmware does, and they move with a channel when it is copied. A8Manager and `a8cli` keep them and copy them with channels, but do not edit them yet.
 
 The defaults are a ratio of Off, a threshold of 20, attack 4, release 3, mix 100 %; reverb algorithm 1, decay 25, damp 20, level 80, chorus rate 40, depth 50; delay time 5, feedback 45, low cut 3, high cut 2, level 80, tempo MIDI clock; every route off, with an amount of 0.
 

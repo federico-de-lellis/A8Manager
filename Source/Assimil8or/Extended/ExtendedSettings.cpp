@@ -573,7 +573,7 @@ bool ExtendedSettings::hasZoneSettings (int channelIndex, int zoneIndex) const
 
 bool ExtendedSettings::hasMixEffects () const
 {
-    return std::any_of (mixEffects.begin (), mixEffects.end (), [] (uint8_t value) { return value != 0; });
+    return std::any_of (mixEffects.begin (), mixEffects.begin () + kMixSettingsBytes, [] (uint8_t value) { return value != 0; });
 }
 
 bool ExtendedSettings::isMixFormatKnown () const
@@ -596,12 +596,13 @@ void ExtendedSettings::setMixValue (int offset, int value)
 {
     if (getMixValue (offset) == (value & 0xff))
         return;
-    // mix_edit in the firmware: the first edit starts from the defaults
+    // mix_edit in the firmware: the first edit starts from the defaults. only the mix settings: the bytes after them (from
+    // version 1.3.0, Poly and playback direction) are kept
     if (mixEffects [0] != kMixFormat)
-        mixEffects = getMixDefaults ();
+        std::copy_n (getMixDefaults ().begin (), kMixSettingsBytes, mixEffects.begin ());
     mixEffects [static_cast<size_t> (offset)] = static_cast<uint8_t> (value & 0xff);
-    if (mixEffects == getMixDefaults ())
-        mixEffects = {};
+    if (std::equal (mixEffects.begin (), mixEffects.begin () + kMixSettingsBytes, getMixDefaults ().begin ()))
+        std::fill_n (mixEffects.begin (), kMixSettingsBytes, 0);
 }
 
 bool ExtendedSettings::hasSettings () const
@@ -609,18 +610,19 @@ bool ExtendedSettings::hasSettings () const
     for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
         if (hasChannelSettings (channelIndex))
             return true;
-    return hasMixEffects ();
+    return std::any_of (mixEffects.begin (), mixEffects.end (), [] (uint8_t value) { return value != 0; });
 }
 
 juce::String ExtendedSettings::getUncoveredText () const
 {
     if (! canEdit ())
         return originalText;
-    // the mix effects are compared as settings, unless they are in a format the settings do not cover
-    auto hasUncoveredMixBytes { ! isMixFormatKnown () };
-    for (auto offset { kMixSettingsBytes }; offset < kMixEffectsBytes; ++offset)
-        hasUncoveredMixBytes = hasUncoveredMixBytes || mixEffects [static_cast<size_t> (offset)] != 0;
-    auto lines { hasUncoveredMixBytes ? getMixEffectsLines (mixEffects) : juce::StringArray () };
+    // the mix settings are compared as settings, unless they are in a format the settings do not cover. the bytes after them
+    // (from version 1.3.0, Poly and playback direction) are compared as text
+    auto uncoveredBytes { mixEffects };
+    if (isMixFormatKnown ())
+        std::fill_n (uncoveredBytes.begin (), kMixSettingsBytes, 0);
+    auto lines { getMixEffectsLines (uncoveredBytes) };
     lines.addArray (otherLines);
     return lines.joinIntoString ("\n");
 }
@@ -730,6 +732,9 @@ ExtendedChannelSettings ExtendedSettings::getChannelSettings (int channelIndex) 
     ExtendedChannelSettings channelSettings { channel.eq, channel.filter, channel.grain, channel.timeLock, {} };
     for (const auto offset : getMixChannelOffsets (channelIndex))
         channelSettings.mixValues.emplace_back (getMixValue (offset));
+    // records.c channel_get: the direction and Poly bytes, as they are
+    channelSettings.playbackBytes = { mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex))], mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex) + 1)],
+                                      mixEffects [static_cast<size_t> (getPolyOffset (channelIndex))] };
     return channelSettings;
 }
 
@@ -748,6 +753,10 @@ void ExtendedSettings::setChannelSettings (int channelIndex, const ExtendedChann
     if (channelSettings.mixValues.size () == mixOffsets.size ())
         for (size_t valueIndex { 0 }; valueIndex < mixOffsets.size (); ++valueIndex)
             setMixValue (mixOffsets [valueIndex], channelSettings.mixValues [valueIndex]);
+    // records.c channel_put: the direction and Poly bytes, whatever the mix settings are
+    mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex))] = channelSettings.playbackBytes [0];
+    mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex) + 1)] = channelSettings.playbackBytes [1];
+    mixEffects [static_cast<size_t> (getPolyOffset (channelIndex))] = channelSettings.playbackBytes [2];
 }
 
 void ExtendedSettings::applyLimits ()
