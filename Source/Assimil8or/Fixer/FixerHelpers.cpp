@@ -107,6 +107,13 @@ namespace FixerHelpers
         return errors;
     }
 
+    juce::String getNameKeepingExtension (juce::File file, const juce::String& newName)
+    {
+        if (file.isDirectory () || newName.containsChar ('.'))
+            return newName;
+        return newName + file.getFileExtension ();
+    }
+
     bool isRenamedBefore (const juce::File& first, const juce::File& second)
     {
         if (first.isDirectory () != second.isDirectory ())

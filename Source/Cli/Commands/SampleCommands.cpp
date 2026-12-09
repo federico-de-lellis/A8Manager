@@ -3,6 +3,7 @@
 #include "FileOps.h"
 #include "PresetFiles.h"
 #include "Assimil8or/FileTypeHelpers.h"
+#include "Assimil8or/Fixer/FixerHelpers.h"
 #include "Assimil8or/Preset/PresetProperties.h"
 
 namespace Cli
@@ -393,8 +394,7 @@ namespace Cli
             auto newName { args.newName.trim () };
             if (newName.isEmpty () || newName.containsAnyOf ("/\\"))
                 return CommandResult::failure (commandName, ErrorCode::invalidValue, "the new name must be a file name, not a path", VarObject ().set ("name", newName));
-            if (! newName.containsChar ('.'))
-                newName += args.file.getFileExtension ();
+            newName = FixerHelpers::getNameKeepingExtension (args.file, newName);
             if (newName.length () > kMaxSampleFileNameLength)
                 return CommandResult::failure (commandName, ErrorCode::invalidValue, "'" + newName + "' is longer than " + juce::String (kMaxSampleFileNameLength) + " characters",
                                                VarObject ().set ("name", newName).set ("maxLength", kMaxSampleFileNameLength));
