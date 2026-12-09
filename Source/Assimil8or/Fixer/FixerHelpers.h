@@ -26,6 +26,8 @@ namespace FixerHelpers
     juce::String autoRename (juce::File fileToRename);
     // renames each of filesToRename automatically, in the order isRenamedBefore gives. returns why any were not renamed
     juce::StringArray autoRename (std::vector<juce::File> filesToRename);
+    // the name a file renamed to newName gets: when newName has no extension, it keeps the file's. a folder gets newName
+    juce::String getNameKeepingExtension (juce::File file, const juce::String& newName);
     // the order renames are made in: files, then folders, the deepest first, so a rename never moves something still to be renamed
     bool isRenamedBefore (const juce::File& first, const juce::File& second);
 

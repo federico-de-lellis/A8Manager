@@ -1508,6 +1508,22 @@ namespace
         require (emptyFolder.createDirectory () && Trash::moveToTrash (emptyFolder) && fixture.trash.getChildFile ("Empty").isDirectory (), "an empty folder should be moved to the trash too");
     }
 
+    void testRenameDialogKeepsTheExtension ()
+    {
+        // the validator's Rename dialog: a name typed without an extension keeps the file's, a folder's name is as typed
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("TestPreset") };
+        const auto sample { folder.getChildFile ("3.wav") };
+        require (FixerHelpers::getNameKeepingExtension (sample, "three") == "three.wav", "'three' should become three.wav, not " + FixerHelpers::getNameKeepingExtension (sample, "three"));
+        require (FixerHelpers::getNameKeepingExtension (sample, "three.aif") == "three.aif", "a typed extension should be kept");
+        require (FixerHelpers::getNameKeepingExtension (folder, "Kit") == "Kit", "a folder should get the name as typed");
+
+        // the dialog renames through renameSample, so the presets get the name with its extension
+        const auto newName { FixerHelpers::getNameKeepingExtension (sample, "three") };
+        require (FixerHelpers::renameSample (sample, folder.getChildFile (newName)).isEmpty (), "the rename should work");
+        require (FixerHelpers::findSampleReferences (folder, "three.wav").size () == 4, "the presets should use three.wav");
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -2033,6 +2049,7 @@ int main (int argc, char** argv)
                                              { "channel Revert as the editor uses it", testChannelRevert },
                                              { "validator automatic rename as the application uses it", testValidatorAutoRename },
                                              { "Delete folder as the file view does it", testDeleteFolderAsTheFileViewDoesIt },
+                                             { "Rename dialog keeps the extension", testRenameDialogKeepsTheExtension },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });

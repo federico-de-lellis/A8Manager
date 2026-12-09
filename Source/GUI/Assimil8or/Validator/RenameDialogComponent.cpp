@@ -33,8 +33,7 @@ RenameDialogContent::RenameDialogContent (juce::File oldFile, int maxNameLength,
 void RenameDialogContent::doRename (juce::File oldFile)
 {
     jassert (! newNameEditor.getText ().trim ().isEmpty ());
-    auto newFile { oldFile.getParentDirectory ().getChildFile (newNameEditor.getText ().trim ()) };
-    addExtensionIfNeeded (oldFile, newFile);
+    const auto newFile { oldFile.getSiblingFile (FixerHelpers::getNameKeepingExtension (oldFile, newNameEditor.getText ().trim ())) };
 
     // try to do rename. a sample's presets are given its new name
     juce::String error;
@@ -56,19 +55,11 @@ void RenameDialogContent::doRename (juce::File oldFile)
         closeDialog (true);
 }
 
-void RenameDialogContent::addExtensionIfNeeded (juce::File oldFile, juce::File newFile)
-{
-    // if the filename entered is not a directory, and does not have an extension, then get the extension from the old file name
-    if (! oldFile.isDirectory () && newFile.getFileExtension () == "")
-        newFile = newFile.withFileExtension (oldFile.getFileExtension ());
-}
-
 void RenameDialogContent::checkNameAvailable (juce::File oldFile)
 {
     const auto newFileName { newNameEditor.getText ().trim () };
-    auto newFile { oldFile.getParentDirectory ().getChildFile (newFileName) };
-
-    addExtensionIfNeeded (oldFile, newFile);
+    // a name typed without an extension keeps the file's
+    const auto newFile { oldFile.getSiblingFile (FixerHelpers::getNameKeepingExtension (oldFile, newFileName)) };
     okButton.setEnabled (newFileName.isNotEmpty () && ! newFile.exists ());
 }
 
