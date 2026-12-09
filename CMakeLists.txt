@@ -82,7 +82,9 @@ set(ASSIMIL8OR_FILES
     Source/Assimil8or/PresetArchive.cpp
     Source/Assimil8or/PresetArchive.h
     Source/Assimil8or/PresetManagerProperties.cpp
-    Source/Assimil8or/PresetManagerProperties.h)
+    Source/Assimil8or/PresetManagerProperties.h
+    Source/Assimil8or/Trash.cpp
+    Source/Assimil8or/Trash.h)
 
 set(ASSIMIL8OR_AUDIO_FILES
     Source/Assimil8or/Audio/AudioManager.cpp

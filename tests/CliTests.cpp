@@ -8,6 +8,7 @@
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/PresetArchive.h"
 #include "Assimil8or/Fixer/FixerHelpers.h"
+#include "Assimil8or/Trash.h"
 #include "Cli/Commands/EditSession.h"
 #include "Cli/Commands/BuildCommands.h"
 #include "Cli/Commands/MidiCommands.h"
@@ -1491,6 +1492,22 @@ namespace
         require (newSample.existsAsFile () && readFile (badPreset) == badPresetText, "nothing should change when the rename is refused");
     }
 
+    void testDeleteFolderAsTheFileViewDoesIt ()
+    {
+        // the file view's Delete moves a folder to the trash with what is in it. it used to remove only an empty folder, for good
+        TestDataFixture fixture;
+        const auto folder { fixture.root.getChildFile ("Drums") };
+        require (fixture.data.getChildFile ("TestPreset").copyDirectoryTo (folder), "could not copy TestPreset");
+        const auto numFiles { folder.getNumberOfChildFiles (juce::File::findFiles) };
+        require (Trash::moveToTrash (folder), "a folder that is not empty should be moved to the trash");
+        require (! folder.exists (), "the folder should be gone from the card");
+        const auto trashedFolder { fixture.trash.getChildFile ("Drums") };
+        require (trashedFolder.isDirectory () && trashedFolder.getNumberOfChildFiles (juce::File::findFiles) == numFiles, "the folder should be in the trash, with its files");
+
+        const auto emptyFolder { fixture.root.getChildFile ("Empty") };
+        require (emptyFolder.createDirectory () && Trash::moveToTrash (emptyFolder) && fixture.trash.getChildFile ("Empty").isDirectory (), "an empty folder should be moved to the trash too");
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -2015,6 +2032,7 @@ int main (int argc, char** argv)
             runTests ("application paths", { { "EditManager reports assignment failures", testEditManagerReportsAssignFailures },
                                              { "channel Revert as the editor uses it", testChannelRevert },
                                              { "validator automatic rename as the application uses it", testValidatorAutoRename },
+                                             { "Delete folder as the file view does it", testDeleteFolderAsTheFileViewDoesIt },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });
