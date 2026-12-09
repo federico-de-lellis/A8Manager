@@ -53,6 +53,9 @@ public:
     void cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex);
     void cloneChannelZones (int sourceChannelIndex, int destinationChannelIndex);
     void cloneChannelMinVoltages (int sourceChannelIndex, int destinationChannelIndex);
+    // the channel tools' Revert: a channel's settings, its extended ones too, as they are in the same channel of sourcePresetVT
+    // (ie. as loaded). its zones are left as they are
+    void revertChannelSettings (int channelIndex, juce::ValueTree sourcePresetVT);
 
     // the extended firmware's settings of a channel or zone, held by the editor's Copy and put by its Paste, as the module's
     // channel and zone copy does. Default and Revert put the defaults, or the settings in another preset (ie. as loaded)

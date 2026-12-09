@@ -1417,6 +1417,29 @@ namespace
         require (! editManager.assignSamples (1, 0, { fixture.other.getChildFile ("1.wav").getFullPathName () }), "the failure should not depend on the callback");
     }
 
+    void testChannelRevert ()
+    {
+        // the channel tools' Revert puts back that channel's settings as loaded, and leaves the other channels' edits alone
+        const auto loadedPresetVT { Cli::PresetFiles::load (getTestDataFolder ().getChildFile ("TestPreset/prst001.yml")).presetVT.createCopy () };
+        PresetProperties loadedPreset (loadedPresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        for (auto channelIndex { 0 }; channelIndex < 8; ++channelIndex)
+            ChannelProperties (loadedPreset.getChannelVT (channelIndex), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no).setPitch (channelIndex - 3.5, false);
+
+        Cli::EditSession editSession (getTestDataFolder ().getChildFile ("TestPreset"));
+        editSession.load (loadedPresetVT);
+        PresetProperties editedPreset (editSession.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        auto editedPitch = [&editedPreset] (int channelIndex)
+        {
+            return ChannelProperties (editedPreset.getChannelVT (channelIndex), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no).getPitch ();
+        };
+        for (auto channelIndex { 0 }; channelIndex < 8; ++channelIndex)
+            ChannelProperties (editedPreset.getChannelVT (channelIndex), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no).setPitch (4.0, false);
+
+        editSession.getEditManager ().revertChannelSettings (2, loadedPresetVT);
+        require (juce::exactlyEqual (editedPitch (2), -1.5), "Revert should put back channel 3's own settings, not channel 1's. its pitch is " + juce::String (editedPitch (2)));
+        require (juce::exactlyEqual (editedPitch (0), 4.0) && juce::exactlyEqual (editedPitch (3), 4.0), "Revert should leave the other channels as they are");
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -1899,6 +1922,7 @@ int main (int argc, char** argv)
             runTests ("archives", { { "export and import", testExportAndImport } });
         else if (selection == "--application-paths")
             runTests ("application paths", { { "EditManager reports assignment failures", testEditManagerReportsAssignFailures },
+                                             { "channel Revert as the editor uses it", testChannelRevert },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });

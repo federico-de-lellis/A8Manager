@@ -640,8 +640,7 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
             });
             toolsMenu.addItem ("Revert", true, false, [this, channelIndex] ()
             {
-                channelProperties [static_cast<size_t> (channelIndex)].copyFrom (unEditedPresetProperties.getValueTree ());
-                editManager->revertExtendedChannelSettings (channelIndex, unEditedPresetProperties.getValueTree ());
+                editManager->revertChannelSettings (channelIndex, unEditedPresetProperties.getValueTree ());
             });
             toolsMenu.showMenuAsync ({});
         };
