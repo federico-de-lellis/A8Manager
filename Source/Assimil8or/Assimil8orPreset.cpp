@@ -1,4 +1,5 @@
 #include "Assimil8orPreset.h"
+#include "DirectoryScan.h"
 #include "FileTypeHelpers.h"
 #include "Preset/ParameterNames.h"
 #include "Preset/ParameterPresetsSingleton.h"
@@ -25,6 +26,8 @@ Assimil8orPreset::Assimil8orPreset ()
 void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPropertiesVT)
 {
     presetFile.replaceWithText (getFileContents (presetFile, presetPropertiesVT));
+    // macOS gives a file written on a card a ._ file for its attributes, which the module does not use
+    DirectoryScan::removeAppleDoubleFile (presetFile);
 }
 
 juce::String Assimil8orPreset::getFileContents (juce::File presetFile, juce::ValueTree presetPropertiesVT)
@@ -173,7 +176,9 @@ bool Assimil8orPreset::renumber (juce::File presetFile)
     const auto newFirstLine { Section::PresetId + " " + juce::String (presetNumber) + " :" };
     if (firstLine == newFirstLine)
         return true;
-    return presetFile.replaceWithText (newFirstLine + fileText.substring (firstLineLength), false, false, nullptr);
+    const auto written { presetFile.replaceWithText (newFirstLine + fileText.substring (firstLineLength), false, false, nullptr) };
+    DirectoryScan::removeAppleDoubleFile (presetFile);
+    return written;
 }
 
 void Assimil8orPreset::parse (juce::StringArray presetLines)

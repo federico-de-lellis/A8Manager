@@ -4,6 +4,7 @@
 #include "RenameDialogComponent.h"
 #include "LocateFileComponent.h"
 #include "../../../SystemServices.h"
+#include "../../../Assimil8or/DirectoryScan.h"
 #include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/Fixer/FixerHelpers.h"
 #include "../../../Assimil8or/Validator/ValidatorResultListProperties.h"
@@ -314,6 +315,8 @@ void Assimil8orValidatorComponent::handleLocatedFiles (std::vector<std::tuple <j
     {
         if (sourceFile.copyFileTo (destinationFile) == true)
         {
+            // macOS gives a file written on a card a ._ file for its attributes, which the module does not use
+            DirectoryScan::removeAppleDoubleFile (destinationFile);
             copiedFiles.emplace_back (destinationFile);
         }
         else
@@ -550,6 +553,7 @@ void Assimil8orValidatorComponent::convert (juce::File file)
                         errorDialog ("Failure to move converted file to original file");
                         jassertfalse;
                     }
+                    DirectoryScan::removeAppleDoubleFile (file.withFileExtension ("wav"));
                     directoryDataProperties.triggerStartScan (false);
                 }
                 else
@@ -598,6 +602,7 @@ void Assimil8orValidatorComponent::locate (juce::File file)
                                                        "Unable to rename '" + sourceFile.getFileName () + "' to '" + file.getFileName () + "'", {}, nullptr,
                                                        juce::ModalCallbackFunction::create ([] (int) {}));
             }
+            DirectoryScan::removeAppleDoubleFile (file);
             directoryDataProperties.triggerStartScan (false);
         }
     }, nullptr);

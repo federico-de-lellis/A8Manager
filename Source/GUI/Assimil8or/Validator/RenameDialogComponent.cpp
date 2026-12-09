@@ -1,5 +1,6 @@
 #include "RenameDialogComponent.h"
 #include "../../Theme/A8ColourIds.h"
+#include "../../../Assimil8or/DirectoryScan.h"
 #include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/Fixer/FixerHelpers.h"
 
@@ -47,6 +48,8 @@ void RenameDialogContent::doRename (juce::File oldFile)
     {
         if (! oldFile.moveFileTo (newFile))
             error = "Unable to rename '" + oldFile.getFileName () + "' to '" + newFile.getFileName () + "'";
+        // on a card, macOS renames the folder's ._ file with it
+        DirectoryScan::removeAppleDoubleFile (newFile);
     }
     else
     {

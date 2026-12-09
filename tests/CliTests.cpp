@@ -6,6 +6,9 @@
 #include "Cli/Commands/SampleCommands.h"
 #include "Cli/Commands/ZoneCommands.h"
 #include "Assimil8or/Audio/AudioManager.h"
+#include "Assimil8or/Assimil8orPreset.h"
+#include "Assimil8or/DirectoryScan.h"
+#include "Assimil8or/MidiSetup/MidiSetupFile.h"
 #include "Assimil8or/PresetArchive.h"
 #include "Assimil8or/Fixer/FixerEntryProperties.h"
 #include "Assimil8or/Fixer/FixerHelpers.h"
@@ -1564,6 +1567,60 @@ namespace
         require (folder.getChildFile ("1.wav").existsAsFile () && fixture.getNumTrashed () == 0, "1.wav should be kept, and nothing trashed");
     }
 
+    // set A8_FAT_DIR to a folder on a FAT or exFAT volume (a card, or a disk image) to check that the application's writes
+    // there leave no ._ files, otherwise this test is skipped
+    void testFatVolumeWrites ()
+    {
+        const auto folderPath { juce::SystemStats::getEnvironmentVariable ("A8_FAT_DIR", {}) };
+        if (folderPath.isEmpty ())
+        {
+            std::cout << "  SKIP: A8_FAT_DIR is not set\n";
+            return;
+        }
+        const juce::File fatFolder { folderPath };
+        require (fatFolder.isDirectory () && DirectoryScan::storesAttributesInAppleDoubleFiles (fatFolder), "A8_FAT_DIR is not a folder on a FAT or exFAT volume: " + folderPath);
+        TestDataFixture fixture;
+        const auto folder { fatFolder.getNonexistentChildFile ("A8CliTests", "") };
+        struct RemoveFolder { juce::File folder; ~RemoveFolder () { folder.deleteRecursively (); folder.getSiblingFile ("._" + folder.getFileName ()).deleteFile (); } } removeFolder { folder };
+
+        // set up with plain copies, which do get ._ files, then remove those
+        const auto testPreset { fixture.data.getChildFile ("TestPreset") };
+        const auto longFolder { folder.getChildFile ("A folder with a name longer than thirty one characters") };
+        require (folder.createDirectory () && longFolder.createDirectory () && folder.getChildFile ("Imported").createDirectory (), "could not create the folders");
+        for (const auto& name : { "prst001.yml", "1.wav", "2.wav", "3.wav", "67_stereo.wav" })
+            require (testPreset.getChildFile (name).copyFileTo (folder.getChildFile (name)), juce::String ("could not copy ") + name);
+        for (const auto& metadata : DirectoryScan::findMacMetadata (folder))
+            metadata.deleteFile ();
+        require (DirectoryScan::findMacMetadata (folder).isEmpty (), "the set up should leave no ._ files");
+
+        // what the application writes
+        const auto loaded { Cli::PresetFiles::load (folder.getChildFile ("prst001.yml")) };
+        Assimil8orPreset assimil8orPreset;
+        assimil8orPreset.write (folder.getChildFile ("prst010.yml"), loaded.presetVT);
+        require (folder.getChildFile ("prst010.yml").moveFileTo (folder.getChildFile ("prst011.yml")) && Assimil8orPreset::renumber (folder.getChildFile ("prst011.yml")), "could not move prst010.yml");
+        DirectoryScan::removeAppleDoubleFile (folder.getChildFile ("prst011.yml"));
+        juce::StringArray midiLines;
+        fixture.data.getChildFile ("midi1.yml").readLines (midiLines);
+        MidiSetupFile midiSetupFile;
+        midiSetupFile.write (folder.getChildFile ("midi1.yml"), midiSetupFile.parse (midiLines));
+        AudioManager audioManager;
+        writeIntegerWav (fixture.other.getChildFile ("kick.wav"), 1);
+        writeAiff (fixture.other.getChildFile ("tone.aif"));
+        for (const auto& source : { fixture.other.getChildFile ("kick.wav"), fixture.other.getChildFile ("tone.aif") })
+            require (audioManager.stageSampleForPreset (source, folder, [] (juce::File) { return false; }).errorMessage.isEmpty (), "could not stage " + source.getFileName ());
+        audioManager.mixStereoToMono (folder.getChildFile ("67_stereo.wav"));
+        audioManager.splitStereoIntoTwoMono (folder.getChildFile ("67_stereo.wav"));
+        require (PresetArchive::exportArchive (folder.getChildFile ("kit.zip"), loaded.presetVT, { folder.getChildFile ("1.wav"), folder.getChildFile ("2.wav") }), "could not export");
+        require (PresetArchive::importArchive (folder.getChildFile ("kit.zip"), folder.getChildFile ("Imported"), [] (juce::ValueTree) {}).isEmpty (), "could not import");
+        require (FixerHelpers::renameSample (folder.getChildFile ("3.wav"), folder.getChildFile ("three.wav")).isEmpty (), "could not rename 3.wav");
+        require (FixerHelpers::autoRename (longFolder).isEmpty (), "could not rename the long folder");
+
+        juce::StringArray left;
+        for (const auto& metadata : DirectoryScan::findMacMetadata (folder))
+            left.add (metadata.getFileName ());
+        require (left.isEmpty (), "the application's writes left ._ files: " + left.joinIntoString (", "));
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -2043,6 +2100,8 @@ int main (int argc, char** argv)
                                       { "a change that changes nothing leaves the file untouched", testNoOpEditLeavesFileUntouched } });
         else if (selection == "--round-trip-real")
             runTests ("real preset round trip", { { "real presets round trip", testRoundTripRealPresets } });
+        else if (selection == "--fat-volume")
+            runTests ("FAT volume", { { "the application's writes leave no ._ files", testFatVolumeWrites } });
         else if (selection == "--preset-edit")
             runTests ("preset edit", { { "set writes through the application writer", testSetWritesThroughTheApplicationWriter },
                                        { "set --dry-run changes nothing", testSetDryRunChangesNothing },

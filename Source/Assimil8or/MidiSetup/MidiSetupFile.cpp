@@ -1,4 +1,5 @@
 #include "MidiSetupFile.h"
+#include "../DirectoryScan.h"
 
 MidiSetupFile::MidiSetupFile ()
 {
@@ -8,6 +9,8 @@ MidiSetupFile::MidiSetupFile ()
 void MidiSetupFile::write (juce::File midiSetupFile, juce::ValueTree midiSetupPropertiesVT)
 {
     midiSetupFile.replaceWithText (getFileContents (midiSetupPropertiesVT));
+    // macOS gives a file written on a card a ._ file for its attributes, which the module does not use
+    DirectoryScan::removeAppleDoubleFile (midiSetupFile);
 }
 
 juce::String MidiSetupFile::getFileContents (juce::ValueTree midiSetupPropertiesVT)

@@ -2,6 +2,7 @@
 #include "../../Theme/A8ColourIds.h"
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
+#include "../../../Assimil8or/DirectoryScan.h"
 #include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/Trash.h"
 #include "oolib/Properties/PersistentRootProperties.h"
@@ -201,6 +202,8 @@ void FileViewComponent::newFolder ()
             auto newFolder { juce::File (appProperties.getMostRecentFolder ()).getChildFile (newFolderName) };
             newFolder.createDirectory ();
             // TODO handle error
+            // macOS gives a folder made on a card a ._ file for its attributes, which the module does not use
+            DirectoryScan::removeAppleDoubleFile (newFolder);
         }
         newAlertWindow.reset ();
     }));
@@ -386,6 +389,7 @@ void FileViewComponent::listBoxItemClicked (int row, [[maybe_unused]] const juce
                                                                                                     {
                                                                                                         auto newFolderName { renameAlertWindow->getTextEditorContents (kDialogTextEditorName) };
                                                                                                         directoryEntry.moveFileTo (directoryEntry.getParentDirectory ().getChildFile (newFolderName));
+                                                                                                        DirectoryScan::removeAppleDoubleFile (directoryEntry.getParentDirectory ().getChildFile (newFolderName));
                                                                                                         // TODO handle error
                                                                                                     }
                                                                                                     renameAlertWindow.reset ();
@@ -435,6 +439,7 @@ void FileViewComponent::listBoxItemClicked (int row, [[maybe_unused]] const juce
                                                                                                     {
                                                                                                         auto newFolderName { renameAlertWindow->getTextEditorContents (kDialogTextEditorName) };
                                                                                                         directoryEntry.moveFileTo (directoryEntry.getParentDirectory ().getChildFile (newFolderName));
+                                                                                                        DirectoryScan::removeAppleDoubleFile (directoryEntry.getParentDirectory ().getChildFile (newFolderName));
                                                                                                         // TODO handle error
                                                                                                     }
                                                                                                     renameAlertWindow.reset ();

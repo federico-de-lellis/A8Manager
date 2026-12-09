@@ -1,4 +1,5 @@
 #include "AudioManager.h"
+#include "../DirectoryScan.h"
 #include "oolib/Debug/DebugLog.h"
 
 constexpr float epsilon { 1e-6f };
@@ -70,6 +71,8 @@ AudioManager::StagedSample AudioManager::stageSampleForPreset (juce::File source
         juce::TemporaryFile temporaryFile (destinationFile);
         if (! sourceFile.copyFileTo (temporaryFile.getFile ()) || ! temporaryFile.overwriteTargetFileWithTemporary ())
             return { {}, "Unable to copy '" + sourceFile.getFileName () + "' to the preset folder." };
+        // macOS gives a file written on a card a ._ file for its attributes, which the module does not use
+        DirectoryScan::removeAppleDoubleFile (destinationFile);
         return { destinationFile, {} };
     }
 
@@ -119,6 +122,7 @@ AudioManager::StagedSample AudioManager::stageSampleForPreset (juce::File source
 
     if (! temporaryFile.overwriteTargetFileWithTemporary ())
         return { {}, "Unable to move the converted '" + destinationFile.getFileName () + "' into the preset folder." };
+    DirectoryScan::removeAppleDoubleFile (destinationFile);
 
     if (replacesSource)
         return { sourceFile, {} };
@@ -320,6 +324,7 @@ void AudioManager::mixStereoToMono (juce::File inputFile)
             // TODO - handle error for not being able to create the writer
             jassertfalse;
         }
+        DirectoryScan::removeAppleDoubleFile (monoOuputFile);
     }
     else
     {
@@ -374,6 +379,7 @@ void AudioManager::splitStereoIntoTwoMono (juce::File inputFile)
                 // TODO - handle error for not being able to create the writer
                 jassertfalse;
             }
+            DirectoryScan::removeAppleDoubleFile (monoOuputFile);
         };
         // mix to mono
         readWriteOneChannel (stereoAudioBuffer.getReadPointer (0), "L");
