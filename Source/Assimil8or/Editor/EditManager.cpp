@@ -484,6 +484,50 @@ void EditManager::revertExtendedChannelSettings (int channelIndex, juce::ValueTr
     updateExtendedSettings ([channelIndex, &channelSettings] (ExtendedSettings& extendedSettings) { extendedSettings.setChannelSettings (channelIndex, channelSettings, false); });
 }
 
+void EditManager::setExtendedValue (const ExtendedParameterList::Parameter& parameter, int channelIndex, int zoneIndex, const juce::var& value)
+{
+    using ExtendedParameterList::Page;
+    const auto isZoneEq { parameter.scope == ExtendedParameterList::Scope::zone && parameter.page == Page::eq && parameter.name != "EqOwn" };
+    const auto isZoneFilter { parameter.scope == ExtendedParameterList::Scope::zone && parameter.page == Page::filter && parameter.name != "FilterOwn" };
+    updateExtendedSettings ([&parameter, channelIndex, zoneIndex, &value, isZoneEq, isZoneFilter] (ExtendedSettings& extendedSettings)
+    {
+        const auto& zone { extendedSettings.channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] };
+        if (isZoneEq && ! zone.eq.own)
+            extendedSettings.takeChannelEq (channelIndex, zoneIndex);
+        if (isZoneFilter && ! zone.filter.own)
+            extendedSettings.takeChannelFilter (channelIndex, zoneIndex);
+        parameter.setValue (extendedSettings, channelIndex, zoneIndex, value);
+        extendedSettings.applyLimits ();
+    });
+}
+
+void EditManager::setExtendedZoneOwn (int channelIndex, int zoneIndex, bool isEq, bool isOwn)
+{
+    updateExtendedSettings ([channelIndex, zoneIndex, isEq, isOwn] (ExtendedSettings& extendedSettings)
+    {
+        auto& zone { extendedSettings.channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] };
+        if (isEq)
+        {
+            if (isOwn && ! zone.eq.own)
+                extendedSettings.takeChannelEq (channelIndex, zoneIndex);
+            else if (! isOwn)
+                zone.eq.own = false;
+        }
+        else
+        {
+            if (isOwn && ! zone.filter.own)
+                extendedSettings.takeChannelFilter (channelIndex, zoneIndex);
+            else if (! isOwn)
+                zone.filter.own = false;
+        }
+    });
+}
+
+bool EditManager::canEditExtendedSettings ()
+{
+    return ExtendedSettings::readFromPreset (presetProperties.getValueTree ())->canEdit ();
+}
+
 void EditManager::cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex)
 {
     channelPropertiesList [static_cast<size_t> (destinationChannelIndex)].copyFrom (channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].getValueTree ());

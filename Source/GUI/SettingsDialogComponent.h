@@ -52,6 +52,22 @@ private:
         juce::Slider  backgroundSlider { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     };
 
+    // which firmware the editor is for: Auto, Stock, or Extended (see ExtendedFirmwareMode)
+    class FirmwarePage : public juce::Component
+    {
+    public:
+        FirmwarePage ();
+        void init (juce::ValueTree rootPropertiesVT);
+        void resized () override;
+        void paint (juce::Graphics& g) override;
+        int getPreferredHeight () const;
+    private:
+        GuiProperties guiProperties;
+        juce::Label firmwareLabel;
+        juce::ComboBox firmwareComboBox;
+        juce::Label firmwareDescription;
+    };
+
     // TabbedComponent only reports a tab change through a virtual, so a small
     // subclass is the way to hear about it without polling.
     class TabStrip : public juce::TabbedComponent
@@ -71,6 +87,7 @@ private:
     GuiProperties guiProperties;
     TabStrip tabs;
     AppearancePage appearancePage;
+    FirmwarePage firmwarePage;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> audioPage;
     int preferredPageHeight { 0 };
 

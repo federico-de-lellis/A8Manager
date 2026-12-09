@@ -684,6 +684,22 @@ void ExtendedSettings::clearZone (int channelIndex, int zoneIndex)
     channels [static_cast<size_t> (channelIndex)].zones [static_cast<size_t> (zoneIndex)] = {};
 }
 
+void ExtendedSettings::takeChannelEq (int channelIndex, int zoneIndex)
+{
+    auto& channel { channels [static_cast<size_t> (channelIndex)] };
+    auto& zoneEq { channel.zones [static_cast<size_t> (zoneIndex)].eq };
+    zoneEq = channel.eq;
+    zoneEq.own = true;
+}
+
+void ExtendedSettings::takeChannelFilter (int channelIndex, int zoneIndex)
+{
+    auto& channel { channels [static_cast<size_t> (channelIndex)] };
+    auto& zoneFilter { channel.zones [static_cast<size_t> (zoneIndex)].filter };
+    zoneFilter = channel.filter;
+    zoneFilter.own = true;
+}
+
 namespace
 {
     // the channel's part of the mix effects: its compressor, sends, send routes, and send point (mix_channel_get)

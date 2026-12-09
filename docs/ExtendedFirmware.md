@@ -2,7 +2,7 @@
 
 The extended firmware for the Assimil8or, Tallent Edition, by Brandon Tallent (<https://github.com/brandon-tallent/assimil8or-extended-firmware>), adds settings that stock firmware does not have. It saves them as lines appended to `prstNNN.yml`. Stock firmware ignores these lines, and drops them when it saves the preset.
 
-A8Manager keeps the lines at the end of a preset (`PresetProperties::getExtraLines`), and writes them back after the stock lines. `Source/Assimil8or/Extended` reads and writes them; `a8cli` edits them as parameters (see [CLI.md](CLI.md#extended-firmware)).
+A8Manager keeps the lines at the end of a preset (`PresetProperties::getExtraLines`), and writes them back after the stock lines. `Source/Assimil8or/Extended` reads and writes them. A8Manager's editor (see [In A8Manager](#in-a8manager)) and `a8cli` (see [CLI.md](CLI.md#extended-firmware)) edit them, from the same list of parameters.
 
 This page summarises the firmware's `PRESET_FORMAT.md` and `src/preset_extras.c`, as of its version 1.2.2. Those are the reference.
 
@@ -48,6 +48,14 @@ The `MixFX` bytes are the firmware's `struct mix_settings` (`ext/mix_fx.h`). Byt
 | 153 to 160 | channel 1 to 8 send points: 0 Post (after the channel's level and mute), 1 Pre |
 
 The defaults are a ratio of Off, a threshold of 20, attack 4, release 3, mix 100 %; reverb algorithm 1, decay 25, damp 20, level 80, chorus rate 40, depth 50; delay time 5, feedback 45, low cut 3, high cut 2, level 80, tempo MIDI clock; every route off, with an amount of 0.
+
+## In A8Manager
+
+- **Which presets.** Settings has a Firmware page: Auto, Stock, or Extended. Auto shows the extended settings for a preset that was loaded with them, or that is on a card with the firmware's `ext-*.bin`. Stock hides them, and still keeps them when a preset is saved. The EXTENDED label in the preset header shows whenever a preset has the lines.
+- **A channel's settings.** STOCK and EXT, next to CHANNEL TOOLS, switch every channel between its stock columns and its extended pages: EQ, FILTER, GRAIN, TIME LOCK, and COMP / SENDS, as the module's pages behind Mutate, Envelope, Phase Mod, Pitch, and Pan/Mix. Each value has its CV route under it. The EQ and filter pages draw their response, as the module's graphs do.
+- **A zone's EQ and filter.** EDIT CHAN or ZONE n picks the channel's, or the selected zone's. A zone that uses its channel's shows the channel's values in grey; editing one gives the zone a copy of the channel's, and FOLLOW CHANNEL lets it use the channel's again. A zone with its own has a dot on its tab.
+- **Mix effects.** A MIX FX tab after CH 8 has the reverb, the delay, the mix outputs' compressor, and every channel's sends.
+- **Values** are typed and shown as the module shows them (1.2k, a Q of Shelf or 0.50 to 16.0, -20 dB), move in its steps when dragged with Command held, and have Default and Revert on the right-click menu. Values the firmware would limit are limited as they are set, ie. a shelf's gain to 10 dB. Settings in a newer format than A8Manager knows are shown, but can not be edited.
 
 ## Cards
 

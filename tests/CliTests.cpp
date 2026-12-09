@@ -772,6 +772,91 @@ namespace
                  "preset show should list the extended settings: " + shown.out);
     }
 
+    // what a8cli says about, and writes for, every extended setting, compared with test_data/Golden/cli-extended.txt. it
+    // keeps a8cli's output the same when the parameters' code moves. set A8_WRITE_GOLDEN=1 to write the file instead
+    void testExtendedGolden ()
+    {
+        TestDataFixture fixture;
+        juce::StringArray report;
+
+        const auto parameterList { Cli::ParamsCommands::list ({}).data ["parameters"] };
+        for (const auto& parameter : *parameterList.getArray ())
+            if (parameter ["firmware"] == "extended")
+                report.add ("param " + juce::JSON::toString (parameter, true));
+
+        // preset show --all, for each fixture, with the folder's path taken out
+        const auto folder { fixture.data.getChildFile ("ExtendedFirmware") };
+        for (auto presetNumber { 1 }; presetNumber <= 4; ++presetNumber)
+        {
+            Cli::PresetCommands::ShowArgs showArgs;
+            showArgs.presetFile = folder.getChildFile ("prst00" + juce::String (presetNumber) + ".yml");
+            showArgs.includeDefaults = true;
+            showArgs.firmware = Cli::Firmware::extended;
+            report.add ("show " + juce::String (presetNumber) + " " + juce::JSON::toString (Cli::PresetCommands::show (showArgs).data, true).replace (folder.getFullPathName (), "<folder>"));
+        }
+
+        // each setting set to its ends and the middle, or to labels, in a copy of a format 2 preset
+        const auto presetFile { folder.getChildFile ("prst002.yml") };
+        const auto originalText { readFile (presetFile) };
+        for (const auto& parameter : *parameterList.getArray ())
+        {
+            if (parameter ["firmware"] != "extended")
+                continue;
+            const auto name { parameter ["name"].toString () };
+            const auto scope { parameter ["scope"].toString () };
+            const auto type { parameter ["type"].toString () };
+            const auto path { scope == "preset" ? name : (scope == "channel" ? "channel.2." + name : "channel.2.zone.3." + name) };
+            juce::StringArray values;
+            if (parameter ["labels"].size () > 0)
+            {
+                const auto& labels { *parameter ["labels"].getArray () };
+                for (const auto index : { 0, labels.size () / 2, labels.size () - 1 })
+                    values.addIfNotAlreadyThere (labels [index].toString ());
+            }
+            else if (parameter.hasProperty ("min") && ! parameter ["min"].isVoid ())
+            {
+                const auto minimum { static_cast<double> (parameter ["min"]) };
+                const auto maximum { static_cast<double> (parameter ["max"]) };
+                const auto middle { type == "integer" ? juce::String (juce::roundToInt ((minimum + maximum) / 2.0)) : juce::String ((minimum + maximum) / 2.0) };
+                if (type == "cvInputAndAmount")
+                    values.add ("1A -0.5"), values.add ("0C 1"), values.add ("8C 0.37");
+                else
+                    values.add (juce::String (minimum)), values.add (middle), values.add (juce::String (maximum));
+            }
+            else
+                values.add ("2B");
+            for (const auto& value : values)
+            {
+                require (presetFile.replaceWithText (originalText), "could not restore the preset");
+                std::vector<std::pair<juce::String, juce::var>> pathValues;
+                // a zone's EQ and filter values are saved only when the zone has its own
+                if (scope == "zone" && name.startsWith ("Eq") && name != "EqOwn")
+                    pathValues.push_back ({ "channel.2.zone.3.EqOwn", "On" });
+                if (scope == "zone" && name.startsWith ("Filter") && name != "FilterOwn")
+                    pathValues.push_back ({ "channel.2.zone.3.FilterOwn", "On" });
+                pathValues.push_back ({ path, value });
+                const auto result { Cli::PresetCommands::set ({ presetFile, pathValues, writeOptions () }) };
+                report.add ("set " + path + " = " + value + " -> " + (result.isOk () ? juce::String ("ok") : Cli::getErrorCodeString (result.errorCode)) +
+                            (result.warnings.isEmpty () ? juce::String () : " [" + result.warnings.joinIntoString ("; ") + "]"));
+                if (result.isOk ())
+                    report.add ("  " + readExtraLines (presetFile).joinIntoString (" | "));
+            }
+        }
+
+        const auto goldenFile { getTestDataFolder ().getChildFile ("Golden/cli-extended.txt") };
+        const auto reportText { report.joinIntoString ("\n") + "\n" };
+        if (juce::SystemStats::getEnvironmentVariable ("A8_WRITE_GOLDEN", {}) == "1")
+        {
+            require (goldenFile.getParentDirectory ().createDirectory () && goldenFile.replaceWithText (reportText), "could not write " + goldenFile.getFullPathName ());
+            return;
+        }
+        const auto goldenLines { juce::StringArray::fromLines (goldenFile.loadFileAsString ()) };
+        const auto reportLines { juce::StringArray::fromLines (reportText) };
+        for (auto lineIndex { 0 }; lineIndex < std::max (goldenLines.size (), reportLines.size ()); ++lineIndex)
+            require (goldenLines [lineIndex] == reportLines [lineIndex], "line " + juce::String (lineIndex + 1) + " differs from " + goldenFile.getFileName () + "\n  expected: " +
+                     goldenLines [lineIndex] + "\n  got:      " + reportLines [lineIndex]);
+    }
+
     ////////////////////////////////////////////////////////////////////
     // preset files
     ////////////////////////////////////////////////////////////////////
@@ -1165,6 +1250,53 @@ namespace
         editManager.revertExtendedChannelSettings (0, loadedPreset.presetVT);
         require (lines ().contains ("EQ1 : 1 80 150 30 0 1000 -45 12 10021 0 0") && lines ().contains ("Grain1 : 1 800 400 20 0 0 25 50 100 0 0 -60") && lines ().contains ("TimeLock1 : 1 3 0 -4 0"),
                  "Revert should bring back the channel's settings as loaded, Grain On too: " + lines ().joinIntoString (" | "));
+    }
+
+    void testExtendedValuesThroughEditManager ()
+    {
+        // the application's editor sets one extended setting at a time through the EditManager
+        const auto presetFile { getTestDataFolder ().getChildFile ("ExtendedFirmware/prst001.yml") };
+        const auto loadedPreset { Cli::PresetFiles::load (presetFile) };
+        Cli::EditSession editSession (presetFile.getParentDirectory ());
+        editSession.load (loadedPreset.presetVT);
+        auto& editManager { editSession.getEditManager () };
+        PresetProperties presetProperties (editSession.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        auto lines = [&presetProperties] { return juce::StringArray::fromLines (presetProperties.getExtraLines ()); };
+        using ExtendedParameterList::Scope;
+        auto parameter = [] (Scope scope, const char* name) -> const ExtendedParameterList::Parameter& { return *ExtendedParameterList::findParameter (scope, name); };
+
+        // the firmware's limits: a shelf goes to 10 dB
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHighGain"), 0, 0, 15.0);
+        require (lines ().contains ("EQ1 : 1 80 150 30 0 1000 -45 12 10021 100 0"), "a shelf's gain should be limited to 10 dB: " + lines ().joinIntoString (" | "));
+
+        // a zone that follows its channel takes a copy of the channel's EQ, then the edit
+        editManager.setExtendedValue (parameter (Scope::zone, "EqMidGain"), 0, 3, -3.0);
+        require (lines ().contains ("EQ1Z4 : 1 80 150 30 0 1000 -30 12 10021 100 0"), "the zone should have a copy of the channel's EQ, edited: " + lines ().joinIntoString (" | "));
+        editManager.setExtendedZoneOwn (0, 3, true, false);
+        require (! lines ().joinIntoString ("\n").contains ("EQ1Z4"), "a zone that follows its channel again has no EQ line");
+        editManager.setExtendedZoneOwn (0, 3, false, true);
+        require (lines ().contains ("FILT1Z4 : 1 798 55 50") && lines ().contains ("FILTR1Z4 : -120"), "a zone given its own filter starts as a copy of the channel's: " + lines ().joinIntoString (" | "));
+        editManager.setExtendedZoneOwn (0, 3, false, false);
+
+        // the same value again leaves the lines alone
+        struct ChangeCounter : public juce::ValueTree::Listener
+        {
+            int changes { 0 };
+            void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { ++changes; }
+        };
+        ChangeCounter changeCounter;
+        auto presetVT { editSession.getPresetVT () };
+        presetVT.addListener (&changeCounter);
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHighGain"), 0, 0, 10.0);
+        editManager.setExtendedValue (parameter (Scope::channel, "EqHpf"), 0, 0, 80);
+        require (changeCounter.changes == 0, "setting the values the preset has should not rewrite its lines");
+
+        // a newer layout is kept as it is
+        presetProperties.setExtraLines ("ExtrasFormat : 4\nEQ1 : 1 2 3", false);
+        require (! editManager.canEditExtendedSettings (), "a newer layout can not be edited");
+        editManager.setExtendedValue (parameter (Scope::channel, "EqOn"), 0, 0, false);
+        presetVT.removeListener (&changeCounter);
+        require (presetProperties.getExtraLines () == "ExtrasFormat : 4\nEQ1 : 1 2 3" && changeCounter.changes == 1, "a newer layout should be left as it is");
     }
 
     void testZoneDeleteAndDuplicate ()
@@ -1724,7 +1856,10 @@ int main (int argc, char** argv)
                                              { "extended mix effects", testExtendedMixEffects },
                                              { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
                                              { "extended copy, paste, default, and revert", testExtendedCopyPasteDefaultRevert },
+                                             { "extended values through the EditManager", testExtendedValuesThroughEditManager },
                                              { "extended front end", testExtendedFrontEnd } });
+        else if (selection == "--extended-golden")
+            runTests ("extended firmware golden", { { "a8cli's extended output is as recorded", testExtendedGolden } });
         else if (selection == "--preset-files")
             runTests ("preset files", { { "create", testCreate },
                                         { "copy to another folder with samples", testCopyToAnotherFolderWithSamples },

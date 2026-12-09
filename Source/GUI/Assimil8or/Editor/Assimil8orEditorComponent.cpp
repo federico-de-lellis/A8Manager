@@ -1,5 +1,6 @@
 #include "Assimil8orEditorComponent.h"
 #include "ParameterToolTipData.h"
+#include "Extended/ExtendedFirmwareMode.h"
 #include "../../Theme/A8ColourIds.h"
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
@@ -40,6 +41,7 @@ Assimil8orEditorComponent::Assimil8orEditorComponent ()
     {
         channelTabs.addLedTab ("CH " + juce::String::charToString ('1' + curChannelIndex), &channelEditors [static_cast<size_t> (curChannelIndex)]);
         channelEditors [static_cast<size_t> (curChannelIndex)].onWaveformExpandedChange = [this] (bool isExpanded) { setWaveformExpanded (isExpanded); };
+        channelEditors [static_cast<size_t> (curChannelIndex)].onExtendedViewChange = [this] (bool isExtendedView) { setExtendedView (isExtendedView); };
     }
     channelTabs.setTabBarDepth (kTabBarHeight);
     addAndMakeVisible (channelTabs);
@@ -130,6 +132,10 @@ bool Assimil8orEditorComponent::keyPressed (const juce::KeyPress& key, [[maybe_u
         channelTabs.setCurrentTabIndex (keyNumberIndex);
         return true;
     }
+    // the MIX FX tab has no zones
+    if (channelIndex >= static_cast<int> (channelEditors.size ()))
+        return false;
+
     // zone select, on the channel being shown. ChannelEditor::setActiveZone ignores zones that cannot be selected
     if (keyNumberIndex >= 0 && modifiers.isAltDown () && ! modifiers.isCommandDown () && ! modifiers.isShiftDown ())
     {
@@ -180,6 +186,42 @@ void Assimil8orEditorComponent::setWaveformExpanded (bool isExpanded)
 {
     for (auto& channelEditor : channelEditors)
         channelEditor.setWaveformExpanded (isExpanded);
+}
+
+void Assimil8orEditorComponent::setExtendedView (bool isExtendedView)
+{
+    extendedView = isExtendedView;
+    // the expanded waveform would cover the extended settings
+    if (isExtendedView)
+        setWaveformExpanded (false);
+    for (auto& channelEditor : channelEditors)
+        channelEditor.setExtendedView (isExtendedView);
+}
+
+void Assimil8orEditorComponent::updateExtendedAvailable ()
+{
+    // decided on the preset as it was loaded, so that an edit back to no extended settings does not hide them
+    const auto firmwareMode { guiProperties.getFirmwareMode () };
+    const auto loadedExtraLines { unEditedPresetProperties.getExtraLines () };
+    const auto presetFolder { juce::File (appProperties.getMostRecentFolder ()) };
+    // the card is only looked at when something changed
+    const auto availabilityKey { firmwareMode + "|" + juce::String (loadedExtraLines.isNotEmpty () ? 1 : 0) + "|" + presetFolder.getFullPathName () };
+    if (availabilityKey == extendedAvailabilityKey)
+        return;
+    extendedAvailabilityKey = availabilityKey;
+    const auto isAvailable { ExtendedFirmwareMode::showsExtendedEditors (firmwareMode, loadedExtraLines, presetFolder) };
+    for (auto& channelEditor : channelEditors)
+        channelEditor.setExtendedAvailable (isAvailable);
+    if (isAvailable && ! hasMixTab ())
+    {
+        channelTabs.addLedTab (kMixTabName, &extendedMixPanel);
+    }
+    else if (! isAvailable && hasMixTab ())
+    {
+        if (channelTabs.getCurrentTabIndex () == static_cast<int> (channelEditors.size ()))
+            channelTabs.setCurrentTabIndex (0);
+        channelTabs.removeTab (static_cast<int> (channelEditors.size ()));
+    }
 }
 
 void Assimil8orEditorComponent::setupPresetComponents ()
@@ -504,6 +546,8 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
     };
 
     guiControlProperties.wrap (runtimeRootProperties.getValueTree (), GuiControlProperties::WrapperType::client, GuiControlProperties::EnableCallbacks::no);
+    guiProperties.wrap (persistentRootProperties.getValueTree (), GuiProperties::WrapperType::client, GuiProperties::EnableCallbacks::yes);
+    guiProperties.onFirmwareModeChange = [this] (juce::String) { updateExtendedAvailable (); };
 
     PresetManagerProperties presetManagerProperties (runtimeRootProperties.getValueTree (), PresetManagerProperties::WrapperType::client, PresetManagerProperties::EnableCallbacks::no);
     unEditedPresetProperties.wrap (presetManagerProperties.getPreset ("unedited"), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::yes);
@@ -511,6 +555,7 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
 
     SystemServices systemServices { runtimeRootProperties.getValueTree (), SystemServices::WrapperType::client, SystemServices::EnableCallbacks::yes };
     editManager = systemServices.getEditManager ();
+    extendedMixPanel.init (presetProperties.getValueTree (), unEditedPresetProperties.getValueTree (), editManager);
     setupPresetPropertiesCallbacks ();
     copyBufferZoneProperties.wrap ({}, ZoneProperties::WrapperType::owner, ZoneProperties::EnableCallbacks::no);
     presetProperties.forEachChannel ([this, rootPropertiesVT] (juce::ValueTree channelPropertiesVT, int editorChannelIndex)
@@ -644,8 +689,9 @@ void Assimil8orEditorComponent::setupPresetPropertiesCallbacks ()
 void Assimil8orEditorComponent::receiveSampleLoadRequest (juce::File sampleFile)
 {
     auto channelIndex { channelTabs.getCurrentTabIndex () };
-    auto curChannelEditor { dynamic_cast<ChannelEditor*> (channelTabs.getTabContentComponent (channelIndex)) };
-    curChannelEditor->receiveSampleLoadRequest (sampleFile);
+    // the MIX FX tab takes no samples
+    if (auto* curChannelEditor { dynamic_cast<ChannelEditor*> (channelTabs.getTabContentComponent (channelIndex)) }; curChannelEditor != nullptr)
+        curChannelEditor->receiveSampleLoadRequest (sampleFile);
 }
 
 void Assimil8orEditorComponent::overwritePresetOrCancel (std::function<void ()> overwriteFunction, std::function<void ()> cancelFunction)
@@ -791,7 +837,7 @@ void Assimil8orEditorComponent::channelModeChanged (int changedChannelIndex)
 
 void Assimil8orEditorComponent::updateAllChannelTabNames ()
 {
-    for (auto channelIndex { 0 }; channelIndex < channelTabs.getNumTabs (); ++channelIndex)
+    for (auto channelIndex { 0 }; channelIndex < static_cast<int> (channelEditors.size ()); ++channelIndex)
         updateChannelTabName (channelIndex);
 }
 
@@ -805,7 +851,7 @@ void Assimil8orEditorComponent::updateChannelTabName (int channelIndex)
 {
     // a tab's name depends on its neighbours (the left of a pair is decorated because of its right, and vice versa)
     // so updating either channel of a pair updates both
-    for (auto curChannelIndex { std::max (channelIndex - 1, 0) }; curChannelIndex <= std::min (channelIndex + 1, channelTabs.getNumTabs () - 1); ++curChannelIndex)
+    for (auto curChannelIndex { std::max (channelIndex - 1, 0) }; curChannelIndex <= std::min (channelIndex + 1, static_cast<int> (channelEditors.size ()) - 1); ++curChannelIndex)
         setChannelTabName (curChannelIndex);
 }
 
@@ -1121,6 +1167,7 @@ void Assimil8orEditorComponent::updateExtendedLabel ()
 void Assimil8orEditorComponent::timerCallback ()
 {
     updateExtendedLabel ();
+    updateExtendedAvailable ();
 
     // check if data has changed
     const auto hasUnsavedEdits { ! PresetHelpers::areEntirePresetsEqual (unEditedPresetProperties.getValueTree (), presetProperties.getValueTree ()) };
@@ -1134,6 +1181,9 @@ void Assimil8orEditorComponent::timerCallback ()
     }
 
     // a channel tab lights when that channel holds a sample
-    for (auto channelIndex { 0 }; channelIndex < channelTabs.getNumTabs (); ++channelIndex)
+    for (auto channelIndex { 0 }; channelIndex < static_cast<int> (channelEditors.size ()); ++channelIndex)
         channelTabs.setTabHasContent (channelIndex, isChannelActive (channelIndex));
+    // the MIX FX tab lights when the preset has mix effects of its own
+    if (hasMixTab ())
+        channelTabs.setTabHasContent (static_cast<int> (channelEditors.size ()), ExtendedSettings::readFromPreset (presetProperties.getValueTree ())->hasMixEffects ());
 }

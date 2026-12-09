@@ -59,6 +59,9 @@ namespace ExtendedFirmware
     const auto kTimeLockSpeedMin { -750 };  // tenths of a percent from 100%, 25%
     const auto kTimeLockSpeedMax { 3000 };  // 400%
     const auto kTimeLockPulsesMax { 96 };   // 0 is the default, 4
+    const auto kTimeLockPulsesDefault { 4 };
+    // the clock's pulses a beat that the module steps through
+    const std::array<int, 9> kTimeLockPulseSteps { 1, 2, 4, 8, 12, 16, 24, 48, 96 };
     const auto kTimeLockBeatsMax { 128 };   // 0 is Auto
 
     // the mix effects are 256 bytes, on lines of 16 (ext/mix_fx.h, struct mix_settings, of which 161 bytes are used). when the
@@ -66,6 +69,8 @@ namespace ExtendedFirmware
     const auto kMixEffectsBytes { 256 };
     const auto kMixEffectsLineBytes { 16 };
     const auto kMixFormat { 1 };
+    // reverb algorithms from this one (7 NonLin) up are gated: their Decay is the gate's length
+    const auto kMixAlgoGated { 6 };
     const auto kMixSettingsBytes { 161 };
     // a compressor's settings: one for each channel, and one for the mix
     enum MixCompField { compRatio, compThreshold, compAttack, compRelease, compDrive, compGain, compMix, compSidechain, kMixCompFields };
@@ -93,6 +98,21 @@ namespace ExtendedFirmware
     int getStepCentihertz (int step);
     // a step's frequency as the firmware writes it: whole hertz when that reads back as the same step, else two decimals
     juce::String formatFrequencyStep (int step);
+
+    // the texts the module's pages show for a value (src/eq_panel.c, src/eq_math.c, ext/grain_page.c, ext/timelock_page.c,
+    // ext/mix_page.c, ext/mix_fx.c)
+    // a frequency step: "61.4 Hz", "150 Hz", "1.000 kHz", "10.02 kHz"
+    juce::String getFrequencyText (int step);
+    // a band's Q: 0 is its own shape, "Shelf" for Low and High, "Auto" for Mid. 1 to 41 are a bell's Q, "0.50" to "16.0"
+    juce::String getQText (int band, int q);
+    // a bell's Q in hundredths, 50 to 1600 (eq_q_hundredths)
+    int getQHundredths (int q);
+    // a grain setting with its unit, ie. "60.0 ms", "4.00 grains", "+0.0 %"
+    juce::String getGrainText (int grainField, int value);
+    bool isMixAlgoGated (int reverbAlgo);
+    bool hasMixAlgoChorus (int reverbAlgo);
+    // the reverb's Decay: "2.5 s", or on the gated algorithms the gate's length, "125 ms"
+    juce::String getReverbDecayText (int decay, int reverbAlgo);
 
     // "Off", "0A" to "0C" for the channel's own inputs, "1A" to "8C"
     juce::String getCvSourceName (int cvSource);

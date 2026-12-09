@@ -4,6 +4,7 @@
 #include "SampleManager/SampleProperties.h"
 #include "../../AppProperties.h"
 #include "../Audio/AudioManager.h"
+#include "../Extended/ExtendedParameterList.h"
 #include "../Extended/ExtendedSettings.h"
 #include "../Preset/PresetProperties.h"
 
@@ -61,6 +62,13 @@ public:
     void pasteExtendedZoneSettings (int channelIndex, int zoneIndex);
     void resetExtendedChannelSettings (int channelIndex);
     void revertExtendedChannelSettings (int channelIndex, juce::ValueTree sourcePresetVT);
+    // an editor's edit of one extended setting, with the firmware's limits. editing the EQ or filter of a zone that follows
+    // its channel's gives the zone a copy of the channel's first, as the module does
+    void setExtendedValue (const ExtendedParameterList::Parameter& parameter, int channelIndex, int zoneIndex, const juce::var& value);
+    // a zone's EQ (isEq) or filter: its own, starting as a copy of its channel's, or its channel's again
+    void setExtendedZoneOwn (int channelIndex, int zoneIndex, bool isEq, bool isOwn);
+    // false when the preset's extended lines are in a newer layout than A8Manager knows, which is kept as it is
+    bool canEditExtendedSettings ();
 
     // called with a title and message the user should see (ie. why samples could not be assigned). the application
     // shows them in an alert window

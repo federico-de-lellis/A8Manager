@@ -1,3 +1,5 @@
+#include "Assimil8or/Extended/ExtendedParameterList.h"
+#include "Assimil8or/Extended/ExtendedResponse.h"
 #include "Assimil8or/Extended/ExtendedSettings.h"
 #include "Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "Assimil8or/Preset/PresetProperties.h"
@@ -226,6 +228,170 @@ namespace
         std::cout << "PASS: the mix effects read as the firmware's defaults, and edits write them\n";
     }
 
+    void testParameters ()
+    {
+        using namespace ExtendedParameterList;
+        const ExtendedSettings defaults;
+        for (const auto& parameter : getParameters ())
+        {
+            const auto zoneIndex { parameter.scope == Scope::zone ? 2 : 0 };
+            const auto channelIndex { parameter.scope == Scope::preset ? 0 : 3 };
+            require (findParameter (parameter.scope, parameter.name.toLowerCase ()) == &parameter, parameter.name + " is not found by its name");
+
+            // the default value, set again, leaves a preset with no settings
+            auto settings { defaults };
+            parameter.setValue (settings, channelIndex, zoneIndex, parameter.getValue (defaults, channelIndex, zoneIndex));
+            require (settings.toText ().isEmpty (), parameter.name + " at its default should write nothing: " + settings.toText ());
+            require (getText (parameter, defaults, channelIndex, zoneIndex).isNotEmpty (), parameter.name + " has no text");
+
+            // the ends of its range, or its last label, read back as they were set
+            std::vector<juce::var> values;
+            switch (parameter.kind)
+            {
+                case Kind::boolean: values = { true }; break;
+                case Kind::enumeration: values = { parameter.labels.size () - 1 }; break;
+                case Kind::cvInput: values = { "8C" }; break;
+                case Kind::cvRoute: values = { makeCvRouteValue ({ ExtendedFirmware::kCvSourceMax, -100 }), makeCvRouteValue ({ 0, 37 }) }; break;
+                case Kind::integer:
+                case Kind::real: values = { parameter.minimum, parameter.maximum }; break;
+            }
+            for (const auto& value : values)
+            {
+                auto edited { defaults };
+                parameter.setValue (edited, channelIndex, zoneIndex, value);
+                const auto readBack { parameter.getValue (edited, channelIndex, zoneIndex) };
+                const auto isSame { parameter.kind == Kind::cvRoute ? getCvRoute (readBack) == getCvRoute (value)
+                                                                    : (parameter.kind == Kind::real ? juce::approximatelyEqual (static_cast<double> (readBack), static_cast<double> (value))
+                                                                                                    : readBack == value) };
+                require (isSame, parameter.name + " set to " + juce::JSON::toString (value) + " reads back as " + juce::JSON::toString (readBack));
+            }
+        }
+
+        // the pages
+        const auto pageOf = [] (Scope scope, const char* name) { return findParameter (scope, name)->page; };
+        require (pageOf (Scope::zone, "EqOwn") == Page::eq && pageOf (Scope::channel, "FilterRightOffset") == Page::filter && pageOf (Scope::channel, "GrainPanCv") == Page::grain &&
+                 pageOf (Scope::zone, "TimeLockBeats") == Page::timeLock && pageOf (Scope::channel, "CompSidechain") == Page::comp && pageOf (Scope::channel, "SendPoint") == Page::sends &&
+                 pageOf (Scope::channel, "DelaySendCv") == Page::sends && pageOf (Scope::preset, "MixChorusRate") == Page::reverb && pageOf (Scope::preset, "MixDelayTempo") == Page::delay &&
+                 pageOf (Scope::preset, "MixCompRatio") == Page::mixComp, "a parameter is on the wrong page");
+
+        // the texts the module shows
+        using namespace ExtendedFirmware;
+        require (getQText (0, 0) == "Shelf" && getQText (kEqBandMid, 0) == "Auto" && getQText (2, 1) == "0.50" && getQText (1, 9) == "1.00" && getQText (1, 41) == "16.0" && getQText (1, 17) == "2.00",
+                 "Q texts should be as the module shows them: " + getQText (2, 1) + " " + getQText (1, 9) + " " + getQText (1, 41));
+        require (getFrequencyText (0) == "20.0 Hz" && getFrequencyText (kFrequencyStep150Hz) == "150.4 Hz" && getFrequencyText (638) == "798 Hz" &&
+                 getFrequencyText (kFrequencyStep1kHz) == "1.000 kHz" && getFrequencyText (kFrequencyStep10kHz) == "10.02 kHz" && getFrequencyText (kFrequencyStepMax) == "20.00 kHz",
+                 "frequency texts should be as the module shows them: " + getFrequencyText (kFrequencyStep150Hz) + " " + getFrequencyText (kFrequencyStep10kHz));
+        require (getReverbDecayText (25, 1) == "2.5 s" && getReverbDecayText (25, kMixAlgoGated) == "125 ms" && hasMixAlgoChorus (0) && ! hasMixAlgoChorus (1) && hasMixAlgoChorus (8),
+                 "reverb texts should be as the module shows them");
+        auto textOf = [&defaults] (Scope scope, const char* name, juce::var value) { return getText (*findParameter (scope, name), value, defaults); };
+        require (textOf (Scope::channel, "EqMidGain", -4.5) == "-4.5 dB" && textOf (Scope::channel, "EqHpf", 0) == "Off" && textOf (Scope::channel, "EqHpf", 80) == "80 Hz" &&
+                 textOf (Scope::channel, "EqLowFreq", 150) == "150.4 Hz" && textOf (Scope::channel, "EqLowQ", 0) == "Shelf" && textOf (Scope::channel, "FilterType", 1) == "LP 24" &&
+                 textOf (Scope::channel, "GrainSize", 60.0) == "60.0 ms" && textOf (Scope::channel, "GrainOverlap", 400) == "4.00 grains" && textOf (Scope::channel, "GrainSlide", -5.5) == "-5.5 %" &&
+                 textOf (Scope::channel, "GrainSkew", 0) == "+0" && textOf (Scope::channel, "TimeLockSpeed", 100.0) == "100.0%" && textOf (Scope::channel, "TimeLockClockPulses", 0) == "4 PPQN" &&
+                 textOf (Scope::zone, "TimeLockBeats", 0) == "Auto" && textOf (Scope::channel, "CompThreshold", 20) == "-20 dB" && textOf (Scope::channel, "CompGain", 6) == "+6 dB" &&
+                 textOf (Scope::channel, "ReverbSend", 30) == "30%" && textOf (Scope::preset, "MixReverbDecay", 2.5) == "2.5 s" && textOf (Scope::channel, "GrainOn", true) == "On" &&
+                 textOf (Scope::channel, "EqLowFreqCv", makeCvRouteValue ({ 0, 50 })) == "1A +0.50" && textOf (Scope::preset, "MixDelayLevelCv", makeCvRouteValue ({})) == "Off +1.00",
+                 "parameter texts should be as the module shows them");
+
+        // typed values, in the units the module shows
+        auto valueOf = [&defaults] (Scope scope, const char* name, const char* text) { return getValueFromText (*findParameter (scope, name), text, defaults); };
+        require (valueOf (Scope::channel, "EqLowFreq", "1.2k") == juce::var (1200.0) && valueOf (Scope::channel, "FilterCutoff", "2.5 kHz") == juce::var (2500.0) &&
+                 valueOf (Scope::channel, "EqLowFreq", "150.4 Hz") == juce::var (150.4) && ! valueOf (Scope::channel, "EqLowFreq", "abc").has_value () &&
+                 valueOf (Scope::channel, "EqMidQ", "Auto") == juce::var (0) && valueOf (Scope::channel, "EqMidQ", "1.00") == juce::var (9) && valueOf (Scope::channel, "EqMidQ", "16") == juce::var (41) &&
+                 valueOf (Scope::channel, "EqMidQ", "0.1") == juce::var (1) && valueOf (Scope::channel, "EqHpf", "Off") == juce::var (0) && valueOf (Scope::channel, "EqHpf", "80 Hz") == juce::var (80) &&
+                 valueOf (Scope::channel, "EqMidGain", "-4.5 dB") == juce::var (-4.5) && valueOf (Scope::channel, "GrainOverlap", "4.00 grains") == juce::var (400) &&
+                 valueOf (Scope::zone, "TimeLockBeats", "auto") == juce::var (0) && valueOf (Scope::channel, "CompThreshold", "-20 dB") == juce::var (20) &&
+                 valueOf (Scope::preset, "MixReverbDecay", "2.5 s") == juce::var (2.5) && ! valueOf (Scope::channel, "FilterType", "1").has_value () &&
+                 valueOf (Scope::channel, "TimeLockClockPulses", "5") == juce::var (4) && valueOf (Scope::channel, "TimeLockClockPulses", "30 PPQN") == juce::var (24) &&
+                 findParameter (Scope::channel, "TimeLockClockPulses")->valueSteps.size () == 9,
+                 "typed values should read as the module shows them");
+        auto gated { defaults };
+        gated.setMixValue (getMixBusOffset (reverbAlgo), kMixAlgoGated);
+        require (getValueFromText (*findParameter (Scope::preset, "MixReverbDecay"), "125 ms", gated) == juce::var (2.5), "a gate's length should read back as its Decay");
+        // every number shown reads back as a value shown the same (0 and 4 PPQN are the same to the module)
+        for (const auto& parameter : getParameters ())
+            if (parameter.kind == Kind::integer || parameter.kind == Kind::real)
+                for (const auto& value : { parameter.minimum, parameter.maximum })
+                {
+                    auto settings { defaults };
+                    parameter.setValue (settings, 0, 0, value);
+                    const auto shownText { getText (parameter, settings, 0, 0) };
+                    const auto readBack { getValueFromText (parameter, shownText, settings) };
+                    require (readBack.has_value () && getText (parameter, readBack.value (), settings) == shownText,
+                             parameter.name + " shown as " + shownText + " does not read back as the same value");
+                }
+
+        // a zone edited while it follows its channel takes a copy of the channel's EQ or filter first
+        auto settings { ExtendedSettings::fromText (getExtraLines ("prst001.yml")) };
+        settings.takeChannelEq (0, 2);
+        settings.takeChannelFilter (0, 2);
+        require (settings.channels [0].zones [2].eq.own && settings.channels [0].zones [2].eq.hasSameSettings (settings.channels [0].eq) && settings.channels [0].zones [2].filter.own &&
+                 settings.channels [0].zones [2].filter.hasSameSettings (settings.channels [0].filter) && settings.toText ().contains ("EQ1Z3 : 1 80 150 30 0 1000 -45 12 10021 0 0"),
+                 "the zone should have a copy of its channel's EQ and filter:\n" + settings.toText ());
+        settings.channels [0].zones [2].eq.own = false;
+        settings.channels [0].zones [2].filter.own = false;
+        require (settings.toText () == ExtendedSettings::fromText (getExtraLines ("prst001.yml")).toText (), "a zone that follows its channel again writes no lines of its own");
+        std::cout << "PASS: every parameter reads back what is set, and shows the module's text\n";
+    }
+
+    void testResponse ()
+    {
+        using namespace ExtendedResponse;
+        auto requireLevel = [] (double level, double expected, juce::String what)
+        {
+            require (std::abs (level - expected) < 0.02, what + " should be " + juce::String (expected, 3) + " dB, not " + juce::String (level, 3));
+        };
+        require (std::abs (getPosition (kMinimumHz)) < 1e-9 && std::abs (getPosition (kMaximumHz) - 1.0) < 1e-9 && std::abs (getFrequency (getPosition (1000.0)) - 1000.0) < 1e-6,
+                 "the graph's scale should run from 20 Hz to 20 kHz");
+
+        // the expected levels were worked out with a transcription of the firmware's src/eq_math.c and ext/filter_curve.c
+        ExtendedEq flat;
+        for (const auto hz : { 20.0, 1000.0, 20000.0 })
+            requireLevel (getEqLevel (flat, hz), 0.0, "a flat EQ at " + juce::String (hz));
+        ExtendedEq eq;
+        eq.on = true;
+        eq.hpf = 80;
+        eq.gain = { 30, -45, 100 };
+        eq.q = { 0, 12, 0 };
+        const std::vector<std::pair<double, double>> eqLevels { { 30.0, -22.58 }, { 80.0, -0.255 }, { 150.0, 1.344 }, { 1000.0, -4.498 }, { 10000.0, 4.953 }, { 15000.0, 9.222 } };
+        for (const auto& [hz, expected] : eqLevels)
+            requireLevel (getEqLevel (eq, hz), expected, "the EQ at " + juce::String (hz) + " Hz");
+        ExtendedEq midEq;
+        midEq.gain = { 0, 60, 0 };
+        requireLevel (getEqLevel (midEq, 1000.0), 6.0, "the Mid band's own bell at its frequency");
+        requireLevel (getEqLevel (midEq, 100.0), 0.065, "the Mid band's own bell three octaves away");
+
+        struct FilterCase { int type; int cutoff; int resonance; int extra; std::array<double, 3> levels; };
+        const std::vector<FilterCase> filterCases {
+            { 2, 677, 0, 50, { -0.086, -6.021, -20.181 } },  // LP 12, 6 dB down at the cutoff
+            { 1, 677, 0, 50, { -0.172, -12.041, -40.361 } }, // LP 24, 12 dB down
+            { 7, 638, 55, 50, { 0.762, -15.905, -0.674 } },  // Notch 24
+            { 9, 677, 30, 30, { -5.951, -1.842, -20.464 } }, // Band Stop
+            { 10, 677, 40, 70, { -5.948, -1.119, -9.32 } },  // Dual L/BP
+            { 5, 800, 80, 50, { -104.891, -24.421, 1.672 } } };
+        for (const auto& filterCase : filterCases)
+        {
+            ExtendedFilter filter;
+            filter.type = filterCase.type;
+            filter.cutoff = filterCase.cutoff;
+            filter.resonance = filterCase.resonance;
+            filter.extra = filterCase.extra;
+            const std::array<double, 3> frequencies { 100.0, 1000.0, 3000.0 };
+            for (auto index { 0 }; index < 3; ++index)
+                requireLevel (getFilterLevel (filter, frequencies [static_cast<size_t> (index)], false), filterCase.levels [static_cast<size_t> (index)],
+                              "filter type " + juce::String (filterCase.type) + " at " + juce::String (frequencies [static_cast<size_t> (index)]) + " Hz");
+        }
+        ExtendedFilter rightFilter;
+        rightFilter.type = 1;
+        rightFilter.cutoff = 638;
+        rightFilter.resonance = 55;
+        rightFilter.right = -12;
+        requireLevel (getFilterLevel (rightFilter, 700.0, true), -1.757, "the right side, 120 cents lower");
+        require (std::abs (getFilterLevel (rightFilter, 700.0, false) + 1.757) > 0.5, "the left side should not move with the right's offset");
+        require (std::abs (getFilterLevel (ExtendedFilter {}, 1000.0, false)) < 1e-9, "a filter that is Off is 0 dB");
+        std::cout << "PASS: the EQ and filter responses are the firmware's\n";
+    }
+
     void testExtensionDetection ()
     {
         const auto card { juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("A8ExtendedTests", "") };
@@ -246,7 +412,7 @@ int main (int argc, char** argv)
     auto result { 0 };
     try
     {
-        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --mix | --detect");
+        require (argc == 2, "Usage: A8ManagerExtendedTests --frequencies | --read | --formats | --edits | --moves | --mix | --detect | --parameters | --response");
         const juce::String selection { argv[1] };
         if (selection == "--frequencies")
             testFrequencies ();
@@ -262,6 +428,10 @@ int main (int argc, char** argv)
             testMixEffects ();
         else if (selection == "--detect")
             testExtensionDetection ();
+        else if (selection == "--parameters")
+            testParameters ();
+        else if (selection == "--response")
+            testResponse ();
         else
             require (false, "Unknown test selection: " + selection);
     }

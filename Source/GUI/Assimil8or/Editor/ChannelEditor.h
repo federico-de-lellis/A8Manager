@@ -5,6 +5,7 @@
 #include "../../../Assimil8or/Editor/EditManager.h"
 #include "FormatHelpers.h"
 #include "ZoneEditor.h"
+#include "Extended/ExtendedChannelPanel.h"
 #include "Envelope/AREnvelopeComponent.h"
 #include "Envelope/AREnvelopeProperties.h"
 #include "Waveform/ExpandedWaveformPanel.h"
@@ -91,6 +92,11 @@ public:
     // called when the channel mode is changed, by the user or by another edit
     std::function<void (int channelIndex)> onChannelModeChanged;
     std::function<void (int channelIndex, int zoneIndex)> onActiveZoneChanged;
+    // the extended firmware's settings, in place of the stock columns. available says whether the preset is edited for the
+    // extended firmware (ExtendedFirmwareMode), and the view, like the expanded waveform, is one setting for every channel
+    void setExtendedAvailable (bool isAvailable);
+    void setExtendedView (bool isExtendedView);
+    std::function<void (bool isExtendedView)> onExtendedViewChange;
 
 private:
     using VoltageBalanceType = EditManager::VoltageBalanceType;
@@ -216,6 +222,14 @@ private:
 
     WaveformDisplay sampleWaveformDisplay;
     ExpandedWaveformPanel expandedWaveformPanel;
+    ExtendedChannelPanel extendedPanel;
+    ChromeButton stockViewButton { "STOCK" };
+    ChromeButton extendedViewButton { "EXT" };
+    bool extendedAvailable { false };
+    bool extendedView { false };
+    void updateExtendedView ();
+    // a zone tab is marked when the zone has an EQ or filter of its own
+    void updateZoneMarks ();
 
     std::array<ZoneEditor, 8> zoneEditors;
     std::array<ZoneProperties, 8> zoneProperties;
