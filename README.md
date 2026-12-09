@@ -22,6 +22,12 @@ cmake --build cmake_build --config Release
 Optional parser/CV and stereo split regression probes are documented in
 [tests/README.md](tests/README.md).
 
+# Command line tool
+
+`a8cli` does what A8Manager does without its window: editing presets, assigning
+and converting samples, MIDI setups, validating, and copying a folder to a card.
+It is built with `-DA8MANAGER_BUILD_CLI=ON`, and described in [docs/CLI.md](docs/CLI.md).
+
 # Windows
 
 There are no special steps to installing on Windows.

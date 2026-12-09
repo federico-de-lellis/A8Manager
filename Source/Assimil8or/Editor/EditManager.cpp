@@ -1,7 +1,7 @@
 #include "EditManager.h"
 #include "SampleManager/SampleManagerProperties.h"
-#include "../../../SystemServices.h"
-#include "../../../Assimil8or/Preset/ParameterPresetsSingleton.h"
+#include "../../SystemServices.h"
+#include "../Preset/ParameterPresetsSingleton.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Properties/PersistentRootProperties.h"
 #include "oolib/Properties/RuntimeRootProperties.h"
@@ -267,12 +267,12 @@ bool EditManager::assignSamples (int channelIndex, int zoneIndex, const juce::St
     }
     if (stagingFailed)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "Assign Samples Failed",
-                                                stagingMessages.joinIntoString ("\n") + "\n\nNo zones were changed.", {}, nullptr, nullptr);
+        if (onUserMessage != nullptr)
+            onUserMessage ("Assign Samples Failed", stagingMessages.joinIntoString ("\n") + "\n\nNo zones were changed.");
         return false;
     }
-    if (! stagingMessages.isEmpty ())
-        juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "Assign Samples", stagingMessages.joinIntoString ("\n"), {}, nullptr, nullptr);
+    if (! stagingMessages.isEmpty () && onUserMessage != nullptr)
+        onUserMessage ("Assign Samples", stagingMessages.joinIntoString ("\n"));
 
     // assign the samples
     for (auto filesIndex { 0 }; filesIndex < static_cast<int> (stagedFiles.size ()); ++filesIndex)
@@ -371,6 +371,100 @@ bool EditManager::assignSamples (int channelIndex, int zoneIndex, const juce::St
         }
 #endif
     return true;
+}
+
+void EditManager::balanceVoltages (int channelIndex, VoltageBalanceType balanceType)
+{
+    const auto numUsedZones { getNumUsedZones (channelIndex) };
+    if (numUsedZones < 2)
+        return;
+
+    auto& zones { zoneAndSamplePropertiesList [static_cast<size_t> (channelIndex)] };
+    auto fillMinVoltages = [&zones, numUsedZones] (std::function<double (int zoneIndex)> minVoltageUpdateFunction)
+    {
+        jassert (minVoltageUpdateFunction != nullptr);
+        for (auto curZoneIndex { numUsedZones - 2 }; curZoneIndex >= 0; --curZoneIndex)
+        {
+            zones [static_cast<size_t> (curZoneIndex)].zoneProperties.setMinVoltage (minVoltageUpdateFunction (curZoneIndex), false);
+        }
+    };
+    switch (balanceType)
+    {
+        case VoltageBalanceType::distributeAcross5V:
+        {
+            const auto voltageRange { 5.0 / numUsedZones };
+            auto curVoltage { 0.0 };
+            fillMinVoltages ([&curVoltage, voltageRange] (int)
+            {
+                curVoltage += voltageRange;
+                return curVoltage;
+            });
+        }
+        break;
+        case VoltageBalanceType::distributeAcross10V:
+        {
+            const auto voltageRange { 10.0 / numUsedZones };
+            auto curVoltage { -5.0 };
+            fillMinVoltages ([&curVoltage, voltageRange] (int)
+            {
+                curVoltage += voltageRange;
+                return curVoltage;
+            });
+        }
+        break;
+        case VoltageBalanceType::distribute1vPerOct:
+        {
+            const auto voltageRange { 0.0833 };
+            auto curVoltage { 0.04 };
+            fillMinVoltages ([&curVoltage, voltageRange] (int)
+            {
+                const auto oldVoltage { curVoltage };
+                curVoltage += voltageRange;
+                return oldVoltage;
+            });
+        }
+        break;
+        case VoltageBalanceType::distribute1vPerOctMajor:
+        {
+            std::array<double, 7> majorNoteVoltages { 0.08, 0.25, 0.37, 0.5, 0.67, 0.83, 0.96 };
+            fillMinVoltages ([majorNoteVoltages, numUsedZones] (int curZoneIndex)
+            {
+                return majorNoteVoltages [static_cast<size_t> (numUsedZones - 2 - curZoneIndex)];
+            });
+        }
+        break;
+        default: jassertfalse; break;
+    }
+}
+
+void EditManager::cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex)
+{
+    channelPropertiesList [static_cast<size_t> (destinationChannelIndex)].copyFrom (channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].getValueTree ());
+}
+
+void EditManager::cloneChannelZones (int sourceChannelIndex, int destinationChannelIndex)
+{
+    channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].forEachZone ([this, destinationChannelIndex] (juce::ValueTree zonePropertiesVT, int zoneIndex)
+    {
+        zoneAndSamplePropertiesList [static_cast<size_t> (destinationChannelIndex)][static_cast<size_t> (zoneIndex)].zoneProperties.copyFrom (zonePropertiesVT, false);
+        return true;
+    });
+}
+
+void EditManager::cloneChannelMinVoltages (int sourceChannelIndex, int destinationChannelIndex)
+{
+    // the destination's last zone keeps its minimum voltage
+    if (const auto destNumUsedZones { getNumUsedZones (destinationChannelIndex) }; destNumUsedZones > 1)
+    {
+        channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].forEachZone ([this, destinationChannelIndex, destNumUsedZones] (juce::ValueTree zonePropertiesVT, int curZoneIndex)
+        {
+            if (curZoneIndex == destNumUsedZones - 1)
+                return false;
+            ZoneProperties srcZone (zonePropertiesVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
+            zoneAndSamplePropertiesList [static_cast<size_t> (destinationChannelIndex)][static_cast<size_t> (curZoneIndex)].zoneProperties.setMinVoltage (srcZone.getMinVoltage (), false);
+            return true;
+        });
+    }
 }
 
 void EditManager::clearAllZones (int channelIndex)

@@ -2,6 +2,7 @@
 #include "FileTypeHelpers.h"
 #include "Preset/ParameterNames.h"
 #include "Preset/ParameterPresetsSingleton.h"
+#include "Preset/PresetHelpers.h"
 #include "oolib/Debug/DebugLog.h"
 
 #define LOG_PARSING 0
@@ -22,6 +23,11 @@ Assimil8orPreset::Assimil8orPreset ()
 }
 
 void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPropertiesVT)
+{
+    presetFile.replaceWithText (getFileContents (presetFile, presetPropertiesVT));
+}
+
+juce::String Assimil8orPreset::getFileContents (juce::File presetFile, juce::ValueTree presetPropertiesVT)
 {
     jassert (presetPropertiesVT.isValid ());
 
@@ -63,7 +69,8 @@ void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPrope
     {
         ChannelProperties curChannelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
         ZoneProperties firstZoneProperties (curChannelProperties.getZoneVT (0), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-        if (! firstZoneProperties.getSample ().isEmpty ())
+        // a channel with no sample can still have settings (the Assimil8or saves them), and those must not be lost
+        if (! firstZoneProperties.getSample ().isEmpty () || ! PresetHelpers::areChannelsEqual (channelVT, defaultChannelProperties.getValueTree ()))
         {
             addLine (true, Section::ChannelId + " " + juce::String (curChannelProperties.getId ()) + " :");
             ++indentAmount;
@@ -137,9 +144,7 @@ void Assimil8orPreset::write (juce::File presetFile, juce::ValueTree presetPrope
         return true;
     });
 
-    // write data out to preset file
-    const auto stringToWrite { lines.joinIntoString ("\r\n") };
-    presetFile.replaceWithText (stringToWrite);
+    return lines.joinIntoString ("\r\n");
 }
 
 void Assimil8orPreset::write (juce::File presetFile)

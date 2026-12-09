@@ -27,6 +27,8 @@ class MidiSetupFile
 public:
     MidiSetupFile ();
     void write (juce::File presetFile, juce::ValueTree presetProperties);
+    // returns the text that write () puts in the file
+    juce::String getFileContents (juce::ValueTree presetProperties);
     juce::ValueTree parse (juce::StringArray presetLines);
 
     juce::ValueTree getMidiSetupPropertiesVT () { return midiSetupProperties.getValueTree (); }

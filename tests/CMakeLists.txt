@@ -32,6 +32,48 @@ target_link_libraries(A8ManagerRegressionTests PRIVATE
     juce::juce_recommended_warning_flags)
 
 add_test(NAME ParserCvRegression COMMAND A8ManagerRegressionTests --parser-cv)
+add_test(NAME WriterRegression COMMAND A8ManagerRegressionTests --writer)
 add_test(NAME StereoSplitRegression COMMAND A8ManagerRegressionTests --stereo-split)
 add_test(NAME SampleStagingRegression COMMAND A8ManagerRegressionTests --sample-staging)
-set_tests_properties(ParserCvRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+set_tests_properties(ParserCvRegression WriterRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+
+# a8cli tests, when the command line tool is being built too
+if(A8MANAGER_BUILD_CLI)
+    include(../Source/Cli/A8CliSources.cmake)
+
+    juce_add_console_app(A8CliTests PRODUCT_NAME "A8Cli Tests")
+    juce_generate_juce_header(A8CliTests)
+    target_sources(A8CliTests PRIVATE
+        CliTests.cpp
+        ${A8CLI_FRONTEND_SOURCES}
+        ${A8CLI_COMMAND_SOURCES}
+        ${A8CLI_CORE_SOURCES})
+    target_include_directories(A8CliTests PRIVATE ${A8CLI_INCLUDE_DIRS})
+    target_compile_definitions(A8CliTests PRIVATE
+        ${A8CLI_COMPILE_DEFINITIONS}
+        A8_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../test_data")
+    target_link_libraries(A8CliTests PRIVATE ${A8CLI_LINK_LIBRARIES})
+
+    add_test(NAME CliParams COMMAND A8CliTests --params)
+    add_test(NAME CliPresetRead COMMAND A8CliTests --preset-read)
+    add_test(NAME CliFrontEnd COMMAND A8CliTests --front-end)
+    add_test(NAME CliRoundTrip COMMAND A8CliTests --round-trip)
+    # set A8_REAL_PRESETS_DIR to also check a folder of real presets, otherwise this test is skipped
+    add_test(NAME CliRoundTripRealPresets COMMAND A8CliTests --round-trip-real)
+    add_test(NAME CliPresetEdit COMMAND A8CliTests --preset-edit)
+    add_test(NAME CliPresetFiles COMMAND A8CliTests --preset-files)
+    add_test(NAME CliSamples COMMAND A8CliTests --samples)
+    add_test(NAME CliZones COMMAND A8CliTests --zones)
+    add_test(NAME CliArchives COMMAND A8CliTests --archives)
+    add_test(NAME CliApplicationPaths COMMAND A8CliTests --application-paths)
+    add_test(NAME CliMidi COMMAND A8CliTests --midi)
+    add_test(NAME CliValidate COMMAND A8CliTests --validate)
+    add_test(NAME CliSync COMMAND A8CliTests --sync)
+    add_test(NAME CliBuild COMMAND A8CliTests --build)
+    # the built tool itself: the exit code and JSON shape an agent relies on
+    add_test(NAME CliSmokeJson COMMAND a8cli preset list "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/TestPreset" --json)
+    set_tests_properties(CliSmokeJson PROPERTIES PASS_REGULAR_EXPRESSION "\"schemaVersion\": 1")
+    add_test(NAME CliSmokeNotFound COMMAND a8cli preset show "${CMAKE_CURRENT_SOURCE_DIR}/../test_data/prst999.yml")
+    set_tests_properties(CliSmokeNotFound PROPERTIES WILL_FAIL TRUE)
+    set_tests_properties(CliParams CliPresetRead CliFrontEnd CliRoundTrip CliRoundTripRealPresets CliPresetEdit CliPresetFiles CliSamples CliZones CliArchives CliApplicationPaths CliMidi CliValidate CliSync CliBuild CliSmokeJson CliSmokeNotFound PROPERTIES TIMEOUT 60)
+endif()

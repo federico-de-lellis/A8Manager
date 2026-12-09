@@ -3,6 +3,7 @@
 #include "../../Theme/A8ColourIds.h"
 #include "../../../SystemServices.h"
 #include "../../../Assimil8or/Assimil8orPreset.h"
+#include "../../../Assimil8or/PresetArchive.h"
 #include "../../../Assimil8or/PresetManagerProperties.h"
 #include "../../../Assimil8or/Preset/ParameterPresetsSingleton.h"
 #include "../../../Assimil8or/Preset/PresetHelpers.h"
@@ -207,7 +208,7 @@ void Assimil8orEditorComponent::setupPresetComponents ()
     nameEditor.onFocusLost = [this] () { nameUiChanged (nameEditor.getText ()); };
     nameEditor.onReturnKey = [this] () { nameUiChanged (nameEditor.getText ()); };
     nameEditor.onTextChange = [this] () { nameUiChanged (nameEditor.getText ()); };
-    nameEditor.setInputRestrictions (12, " !\"#$%^&'()#+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~");
+    nameEditor.setInputRestrictions (PresetHelpers::kMaxPresetNameLength, PresetHelpers::kValidPresetNameCharacters);
     nameEditor.setTooltip (parameterToolTipData.getToolTip ("Preset", "Name"));
     addAndMakeVisible (nameEditor);
 
@@ -538,43 +539,20 @@ void Assimil8orEditorComponent::init (juce::ValueTree rootPropertiesVT)
                 juce::PopupMenu cloneMenu;
                 cloneMenu.addSubMenu ("Channel Settings", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
+                    editManager->cloneChannelSettings (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("Zones", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-                    {
-                        ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                        destZoneProperties.copyFrom (zonePropertiesVT, false);
-                        return true;
-                    });
+                    editManager->cloneChannelZones (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("Settings and Zones", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    destChannelProperties.copyFrom (channelProperties [static_cast<size_t> (channelIndex)].getValueTree ());
-
-                    channelProperties [static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties] (juce::ValueTree zonePropertiesVT, int zoneIndex)
-                    {
-                        ZoneProperties destZoneProperties (destChannelProperties.getZoneVT (zoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                        destZoneProperties.copyFrom (zonePropertiesVT, false);
-                        return true;
-                    });
+                    editManager->cloneChannelSettings (channelIndex, destChannelProperties.getId () - 1);
+                    editManager->cloneChannelZones (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 cloneMenu.addSubMenu ("MinVoltages", createChannelCloneMenu (channelIndex, [this, channelIndex] (ChannelProperties& destChannelProperties)
                 {
-                    if (const auto destNumUsedZones { editManager->getNumUsedZones (destChannelProperties.getId () - 1) };
-                        destNumUsedZones > 1)
-                    {
-                        channelProperties[static_cast<size_t> (channelIndex)].forEachZone ([&destChannelProperties, destNumUsedZones] (juce::ValueTree zonePropertiesVT, int curZoneIndex)
-                        {
-                            if (curZoneIndex == destNumUsedZones - 1)
-                                return false;
-                            ZoneProperties srcZone (zonePropertiesVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                            ZoneProperties destZone (destChannelProperties.getZoneVT (curZoneIndex), ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no);
-                            destZone.setMinVoltage (srcZone.getMinVoltage (), false);
-                            return true;
-                        });
-                    }
+                    editManager->cloneChannelMinVoltages (channelIndex, destChannelProperties.getId () - 1);
                 }));
                 toolsMenu.addSubMenu ("Clone", cloneMenu);
             }
@@ -919,29 +897,7 @@ void Assimil8orEditorComponent::exportPresetSettingsAndSamples ()
                      if (sampleProperties.getStatus () == SampleStatus::exists)
                          sampleFiles.emplace (sampleFolder.getChildFile (sampleProperties.getName ()));
                 }
-            // create temp folder to hold temp preset file
-            auto tempFolder { exportContainerFile.getParentDirectory ().getChildFile ("temp_" + juce::String::toHexString (juce::Random::getSystemRandom ().nextInt ())) };
-            tempFolder.createDirectory ();
-
-            // write out temp preset file
-            Assimil8orPreset assimil8orPreset;
-            auto presetFile { tempFolder.getChildFile (exportContainerFile.getFileNameWithoutExtension () + (".yml")) };
-            assimil8orPreset.write (presetFile, presetProperties.getValueTree ());
-
-            juce::ZipFile::Builder exportContainerBuilder;
-            // add preset file to zip file
-            exportContainerBuilder.addFile (presetFile, 9);
-            // add samples to zip file
-            for (auto& sampleFile : sampleFiles)
-                exportContainerBuilder.addFile (sampleFile, 9);
-
-            // write out zip file
-            {
-                auto outputStream { exportContainerFile.createOutputStream () };
-                exportContainerBuilder.writeToStream (*outputStream, nullptr);
-            }
-            // clean up temp folder
-            tempFolder.deleteRecursively ();
+            PresetArchive::exportArchive (exportContainerFile, presetProperties.getValueTree (), sampleFiles);
         }
     }, nullptr);
 }
@@ -988,42 +944,17 @@ void Assimil8orEditorComponent::importPresetSettingsAndSamples ()
             auto importContainerFile { fc.getURLResults () [0].getLocalFile () };
             appProperties.setImportExportMruFolder (importContainerFile.getParentDirectory ().getFullPathName ());
 
-            juce::ZipFile importContainerReader (importContainerFile);
-
             auto sampleFolder { juce::File (appProperties.getMostRecentFolder ()) };
 
-            for (auto curEntryIndex { 0 }; curEntryIndex < importContainerReader.getNumEntries (); ++curEntryIndex)
+            // samples are extracted into the current preset folder, overwriting if necessary
+            PresetArchive::importArchive (importContainerFile, sampleFolder, true, [this] (juce::ValueTree importedPresetVT)
             {
-                auto entry { importContainerReader.getEntry (curEntryIndex) };
-                if (entry->filename.endsWithIgnoreCase (".yml"))
-                {
-                     // import settings from this file into the current preset
-                    auto tempFolder { sampleFolder.getChildFile ("temp_" + juce::String::toHexString (juce::Random::getSystemRandom ().nextInt ())) };
-                    tempFolder.createDirectory ();
-
-                    // extract the preset file into the temp folder and read it
-                    importContainerReader.uncompressEntry (curEntryIndex, tempFolder, true);
-                    auto tempPresetFile { tempFolder.getChildFile (entry->filename) };
-                    juce::StringArray fileContents;
-                    tempPresetFile.readLines (fileContents);
-                    // TODO - check for import errors and handle accordingly
-                    Assimil8orPreset assimil8orPreset;
-                    assimil8orPreset.parse (fileContents);
-
-                    // change the imported Preset Id to the current Preset Id
-                    PresetProperties importedPresetProperties (assimil8orPreset.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
-                    importedPresetProperties.setId (presetProperties.getId (), false);
-                    // copy imported preset to current preset
-                    PresetProperties::copyTreeProperties (importedPresetProperties.getValueTree (), presetProperties.getValueTree ());
-
-                    tempFolder.deleteRecursively ();
-                }
-                else
-                {
-                    // extract this file into the current preset folder, overwrite if necessary
-                    importContainerReader.uncompressEntry (curEntryIndex, sampleFolder, true);
-                }
-            }
+                // change the imported Preset Id to the current Preset Id
+                PresetProperties importedPresetProperties (importedPresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+                importedPresetProperties.setId (presetProperties.getId (), false);
+                // copy imported preset to current preset
+                PresetProperties::copyTreeProperties (importedPresetProperties.getValueTree (), presetProperties.getValueTree ());
+            });
         }
     }, nullptr);
 }

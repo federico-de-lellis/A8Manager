@@ -13,6 +13,8 @@ public:
     Assimil8orPreset ();
     void write (juce::File presetFile);
     void write (juce::File presetFile, juce::ValueTree presetProperties);
+    // returns the text that write () puts in presetFile. as with write (), the preset id is set from the name of presetFile, if it is a preset file
+    juce::String getFileContents (juce::File presetFile, juce::ValueTree presetProperties);
     void parse (juce::StringArray presetLines);
 
     juce::ValueTree getPresetVT () { return presetProperties.getValueTree (); }

@@ -2,9 +2,9 @@
 
 #include <JuceHeader.h>
 #include "SampleManager/SampleProperties.h"
-#include "../../../AppProperties.h"
-#include "../../../Assimil8or/Audio/AudioManager.h"
-#include "../../../Assimil8or/Preset/PresetProperties.h"
+#include "../../AppProperties.h"
+#include "../Audio/AudioManager.h"
+#include "../Preset/PresetProperties.h"
 
 class EditManager
 {
@@ -36,6 +36,25 @@ public:
     std::tuple<double, double> getVoltageBoundaries (int channelIndex, int zoneIndex, int topDepth);
     bool isMinVoltageInRange (int channelIndex, int zoneIndex, double voltage);
     void resetMinVoltage (int channelIndex, int zoneIndex);
+
+    enum class VoltageBalanceType
+    {
+        distributeAcross5V,
+        distributeAcross10V,
+        distribute1vPerOct,
+        distribute1vPerOctMajor
+    };
+    // spreads the minimum voltages of a channel's used zones (the zone tools' Balance menu)
+    void balanceVoltages (int channelIndex, VoltageBalanceType balanceType);
+
+    // the channel tools' Clone menu: copy a channel's settings, its zones, or its zones' minimum voltages to another channel
+    void cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex);
+    void cloneChannelZones (int sourceChannelIndex, int destinationChannelIndex);
+    void cloneChannelMinVoltages (int sourceChannelIndex, int destinationChannelIndex);
+
+    // called with a title and message the user should see (ie. why samples could not be assigned). the application
+    // shows them in an alert window
+    std::function<void (juce::String title, juce::String message)> onUserMessage;
 
 private:
     // returns channelIndex, followed by its stereo right channel if that channel's zone is linked to the zone (ie. has the same sample)

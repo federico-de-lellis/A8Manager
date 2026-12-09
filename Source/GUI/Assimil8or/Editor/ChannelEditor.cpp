@@ -1991,68 +1991,9 @@ void ChannelEditor::setupChannelComponents ()
     });
 }
 
-// TODO - move this to the EditManger
 void ChannelEditor::balanceVoltages (VoltageBalanceType balanceType)
 {
-    const auto numUsedZones { editManager->getNumUsedZones (channelIndex) };
-    if (numUsedZones < 2)
-        return;
-
-    auto fillMinVoltages = [this, numUsedZones] (std::function<double (int zoneIndex)> minVoltageUpdateFunction)
-    {
-        jassert (minVoltageUpdateFunction != nullptr);
-        for (auto curZoneIndex { numUsedZones - 2 }; curZoneIndex >= 0; --curZoneIndex)
-        {
-            zoneProperties [static_cast<size_t> (curZoneIndex)].setMinVoltage (minVoltageUpdateFunction (curZoneIndex), false);
-        }
-    };
-    switch (balanceType)
-    {
-        case VoltageBalanceType::distributeAcross5V:
-        {
-            const auto voltageRange { 5.0 / numUsedZones };
-            auto curVoltage { 0.0 };
-            fillMinVoltages ([&curVoltage, voltageRange] (int)
-            {
-                curVoltage += voltageRange;
-                return curVoltage;
-            });
-        }
-        break;
-        case VoltageBalanceType::distributeAcross10V:
-        {
-            const auto voltageRange { 10.0 / numUsedZones };
-            auto curVoltage { -5.0 };
-            fillMinVoltages ([&curVoltage, voltageRange] (int)
-            {
-                curVoltage += voltageRange;
-                return curVoltage;
-            });
-        }
-        break;
-        case VoltageBalanceType::distribute1vPerOct:
-        {
-            const auto voltageRange { 0.0833 };
-            auto curVoltage { 0.04 };
-            fillMinVoltages ([&curVoltage, voltageRange] (int)
-            {
-                const auto oldVoltage { curVoltage };
-                curVoltage += voltageRange;
-                return oldVoltage;
-            });
-        }
-        break;
-        case VoltageBalanceType::distribute1vPerOctMajor:
-        {
-            std::array<double, 7> majorNoteVoltages { 0.08, 0.25, 0.37, 0.5, 0.67, 0.83, 0.96 };
-            fillMinVoltages ([majorNoteVoltages, numUsedZones] (int curZoneIndex)
-            {
-                return majorNoteVoltages [static_cast<size_t> (numUsedZones - 2 - curZoneIndex)];
-            });
-        }
-        break;
-        default: jassertfalse; break;
-    }
+    editManager->balanceVoltages (channelIndex, balanceType);
     updateAllZoneTabNames ();
 }
 

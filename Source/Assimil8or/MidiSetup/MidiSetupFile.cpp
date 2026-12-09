@@ -7,6 +7,11 @@ MidiSetupFile::MidiSetupFile ()
 
 void MidiSetupFile::write (juce::File midiSetupFile, juce::ValueTree midiSetupPropertiesVT)
 {
+    midiSetupFile.replaceWithText (getFileContents (midiSetupPropertiesVT));
+}
+
+juce::String MidiSetupFile::getFileContents (juce::ValueTree midiSetupPropertiesVT)
+{
     MidiSetupProperties midiSetupPropertiesToWrite (midiSetupPropertiesVT, MidiSetupProperties::WrapperType::owner, MidiSetupProperties::EnableCallbacks::no);
 
     juce::StringArray lines;
@@ -30,8 +35,7 @@ void MidiSetupFile::write (juce::File midiSetupFile, juce::ValueTree midiSetupPr
     addLine (MidiSetup::NotificationsId, midiSetupPropertiesToWrite.getNotifications ());
     addLine (MidiSetup::IndexBaseKeyId, midiSetupPropertiesToWrite.getIndexBaseKey ());
 
-    const auto stringToWrite { lines.joinIntoString ("\r\n") };
-    midiSetupFile.replaceWithText (stringToWrite);
+    return lines.joinIntoString ("\r\n");
 }
 
 juce::ValueTree MidiSetupFile::parse (juce::StringArray presetLines)

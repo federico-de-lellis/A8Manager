@@ -12,8 +12,8 @@
 #include "GUI/GuiProperties.h"
 #include "GUI/MainComponent.h"
 #include "GUI/Theme/ThemeController.h"
-#include "GUI/Assimil8or/Editor/EditManager.h"
-#include "GUI/Assimil8or/Editor/SampleManager/SampleManager.h"
+#include "Assimil8or/Editor/EditManager.h"
+#include "Assimil8or/Editor/SampleManager/SampleManager.h"
 #include "oolib/Debug/DebugLog.h"
 #include "oolib/Directory/DirectoryValueTree.h"
 #include "oolib/Properties/PersistentRootProperties.h"
@@ -223,6 +223,10 @@ public:
 
         PresetManagerProperties presetManagerProperties (runtimeRootProperties.getValueTree (), PresetManagerProperties::WrapperType::client, PresetManagerProperties::EnableCallbacks::no);
         editManager.init (rootProperties.getValueTree (), presetManagerProperties.getPreset ("edit"));
+        editManager.onUserMessage = [] (juce::String title, juce::String message)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, title, message, {}, nullptr, nullptr);
+        };
         systemServices.setEditManager (&editManager);
         // the device manager is a member of the player, so it can be published before the player is initialised
         systemServices.setAudioDeviceManager (&audioPlayer.getAudioDeviceManager ());

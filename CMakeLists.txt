@@ -79,6 +79,8 @@ set(ASSIMIL8OR_FILES
     Source/Assimil8or/Assimil8orValidator.h
     Source/Assimil8or/FileTypeHelpers.cpp
     Source/Assimil8or/FileTypeHelpers.h
+    Source/Assimil8or/PresetArchive.cpp
+    Source/Assimil8or/PresetArchive.h
     Source/Assimil8or/PresetManagerProperties.cpp
     Source/Assimil8or/PresetManagerProperties.h)
 
@@ -95,7 +97,9 @@ set(ASSIMIL8OR_AUDIO_FILES
 
 set(ASSIMIL8OR_FIXER_FILES
     Source/Assimil8or/Fixer/FixerEntryProperties.cpp
-    Source/Assimil8or/Fixer/FixerEntryProperties.h)
+    Source/Assimil8or/Fixer/FixerEntryProperties.h
+    Source/Assimil8or/Fixer/FixerHelpers.cpp
+    Source/Assimil8or/Fixer/FixerHelpers.h)
 
 set(ASSIMIL8OR_MIDISETUP_FILES
     Source/Assimil8or/MidiSetup/MidiSetupFile.cpp
@@ -126,12 +130,27 @@ set(ASSIMIL8OR_PRESET_DATA_FILES
     Source/Assimil8or/Preset/Data/MinPreset.xml)
 
 set(ASSIMIL8OR_VALIDATOR_FILES
+    Source/Assimil8or/Validator/ValidatorChecks.cpp
+    Source/Assimil8or/Validator/ValidatorChecks.h
     Source/Assimil8or/Validator/ValidatorProperties.cpp
     Source/Assimil8or/Validator/ValidatorProperties.h
     Source/Assimil8or/Validator/ValidatorResultListProperties.cpp
     Source/Assimil8or/Validator/ValidatorResultListProperties.h
     Source/Assimil8or/Validator/ValidatorResultProperties.cpp
     Source/Assimil8or/Validator/ValidatorResultProperties.h)
+
+set(ASSIMIL8OR_EDITOR_FILES
+    Source/Assimil8or/Editor/EditManager.cpp
+    Source/Assimil8or/Editor/EditManager.h)
+
+set(ASSIMIL8OR_EDITOR_SAMPLEMANAGER_FILES
+    Source/Assimil8or/Editor/SampleManager/SampleManager.cpp
+    Source/Assimil8or/Editor/SampleManager/SampleManager.h
+    Source/Assimil8or/Editor/SampleManager/SampleManagerProperties.cpp
+    Source/Assimil8or/Editor/SampleManager/SampleManagerProperties.h
+    Source/Assimil8or/Editor/SampleManager/SampleProperties.cpp
+    Source/Assimil8or/Editor/SampleManager/SampleProperties.h
+    Source/Assimil8or/Editor/SampleManager/SampleStatus.h)
 
 set(GUI_FILES
     Source/GUI/BottomStatusWindow.cpp
@@ -178,8 +197,6 @@ set(GUI_EDITOR_FILES
     Source/GUI/Assimil8or/Editor/ChannelEditor.h
     Source/GUI/Assimil8or/Editor/CvInputComboBox.cpp
     Source/GUI/Assimil8or/Editor/CvInputComboBox.h
-    Source/GUI/Assimil8or/Editor/EditManager.cpp
-    Source/GUI/Assimil8or/Editor/EditManager.h
     Source/GUI/Assimil8or/Editor/FormatHelpers.cpp
     Source/GUI/Assimil8or/Editor/FormatHelpers.h
     Source/GUI/Assimil8or/Editor/MinVoltageTests.h
@@ -199,15 +216,6 @@ set(GUI_EDITOR_ENVELOPE_FILES
 set(GUI_EDITOR_LOOPPOINTS_FILES
     Source/GUI/Assimil8or/Editor/LoopPoints/LoopPointsView.cpp
     Source/GUI/Assimil8or/Editor/LoopPoints/LoopPointsView.h)
-
-set(GUI_EDITOR_SAMPLEMANAGER_FILES
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleManager.cpp
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleManager.h
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleManagerProperties.cpp
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleManagerProperties.h
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleProperties.cpp
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleProperties.h
-    Source/GUI/Assimil8or/Editor/SampleManager/SampleStatus.h)
 
 set(GUI_EDITOR_WAVEFORM_FILES
     Source/GUI/Assimil8or/Editor/Waveform/ExpandedWaveformPanel.cpp
@@ -263,6 +271,8 @@ source_group("Source/Assimil8or/MidiSetup"                FILES ${ASSIMIL8OR_MID
 source_group("Source/Assimil8or/Preset"                   FILES ${ASSIMIL8OR_PRESET_FILES})
 source_group("Source/Assimil8or/Preset/Data"              FILES ${ASSIMIL8OR_PRESET_DATA_FILES})
 source_group("Source/Assimil8or/Validator"                FILES ${ASSIMIL8OR_VALIDATOR_FILES})
+source_group("Source/Assimil8or/Editor"                   FILES ${ASSIMIL8OR_EDITOR_FILES})
+source_group("Source/Assimil8or/Editor/SampleManager"     FILES ${ASSIMIL8OR_EDITOR_SAMPLEMANAGER_FILES})
 source_group("Source/GUI"                                 FILES ${GUI_FILES})
 source_group("Source/GUI/Theme"                           FILES ${GUI_THEME_FILES})
 source_group("Assets/Fonts"                               FILES ${FONT_FILES})
@@ -270,7 +280,6 @@ source_group("Source/GUI/Assimil8or/Data"                 FILES ${GUI_ASSIMIL8OR
 source_group("Source/GUI/Assimil8or/Editor"               FILES ${GUI_EDITOR_FILES})
 source_group("Source/GUI/Assimil8or/Editor/Envelope"      FILES ${GUI_EDITOR_ENVELOPE_FILES})
 source_group("Source/GUI/Assimil8or/Editor/LoopPoints"    FILES ${GUI_EDITOR_LOOPPOINTS_FILES})
-source_group("Source/GUI/Assimil8or/Editor/SampleManager" FILES ${GUI_EDITOR_SAMPLEMANAGER_FILES})
 source_group("Source/GUI/Assimil8or/Editor/Waveform"      FILES ${GUI_EDITOR_WAVEFORM_FILES})
 source_group("Source/GUI/Assimil8or/FileView"             FILES ${GUI_FILEVIEW_FILES})
 source_group("Source/GUI/Assimil8or/MidiConfig"           FILES ${GUI_MIDICONFIG_FILES})
@@ -291,6 +300,8 @@ target_sources(A8Manager
         ${ASSIMIL8OR_PRESET_FILES}
         ${ASSIMIL8OR_PRESET_DATA_FILES}
         ${ASSIMIL8OR_VALIDATOR_FILES}
+        ${ASSIMIL8OR_EDITOR_FILES}
+        ${ASSIMIL8OR_EDITOR_SAMPLEMANAGER_FILES}
         ${GUI_FILES}
         ${GUI_THEME_FILES}
         ${FONT_FILES}
@@ -298,7 +309,6 @@ target_sources(A8Manager
         ${GUI_EDITOR_FILES}
         ${GUI_EDITOR_ENVELOPE_FILES}
         ${GUI_EDITOR_LOOPPOINTS_FILES}
-        ${GUI_EDITOR_SAMPLEMANAGER_FILES}
         ${GUI_EDITOR_WAVEFORM_FILES}
         ${GUI_FILEVIEW_FILES}
         ${GUI_MIDICONFIG_FILES}
@@ -346,6 +356,12 @@ add_custom_target(A8ManagerLicenses
     COMMENT "Copying Licenses next to A8Manager"
     VERBATIM)
 add_dependencies(A8Manager A8ManagerLicenses)
+
+# a8cli, the command line tool. it shares the core code with the application, but none of the GUI
+option(A8MANAGER_BUILD_CLI "Build the a8cli command line tool" OFF)
+if(A8MANAGER_BUILD_CLI)
+    add_subdirectory(Source/Cli)
+endif()
 
 option(A8MANAGER_BUILD_TESTS "Build the parser/CV and stereo split regression probes" OFF)
 if(A8MANAGER_BUILD_TESTS)

@@ -22,8 +22,8 @@ such as Visual Studio. Tests are disabled by default; normal application builds
 are unchanged. The probes were verified on macOS and Windows (Visual Studio); Linux
 has not been verified. They do not open an application window or audio device.
 
-CTest registers three tests, each with a 60-second timeout. Use `ctest --test-dir
-cmake_build -C Debug -V` for detailed output or add `-R ParserCvRegression` /
+CTest registers four tests, each with a 60-second timeout. Use `ctest --test-dir
+cmake_build -C Debug -V` for detailed output or add `-R ParserCvRegression` / `-R WriterRegression` /
 `-R StereoSplitRegression` / `-R SampleStagingRegression` to select one test. Failed checks return a nonzero exit
 code, including in Release builds.
 
@@ -33,6 +33,10 @@ code, including in Release builds.
   transition. Checks `CV A` to `0A` normalization for Zones CV, `CV B` to `0B`
   normalization in CV/amount formatting, a missing CV/amount delimiter, and error
   reset/recovery on the next parse.
+- **WriterRegression:** writes a preset whose channels 7 and 8 have settings but
+  no sample, as factory presets do, and reads it back. Checks that those settings
+  are kept, that channels at their defaults with no sample are still left out, and
+  that no zones are written for channels without samples.
 - **StereoSplitRegression:** generates 16-bit and 24-bit, 48 kHz stereo WAVs with
   different left/right signals and 8,193 samples per channel, then calls
   `AudioManager::splitStereoIntoTwoMono()`. Checks both mono outputs' channel
@@ -58,3 +62,23 @@ uncopied. Merely checking output file existence and length would miss it.
   when its path is spelled with different case. These cases caught source files being
   deleted and in-place conversions being truncated in the logic that
   `EditManager::assignSamples()` used before.
+
+# a8cli tests
+
+When the command line tool is built too (`-DA8MANAGER_BUILD_CLI=ON`), `CliTests.cpp`
+builds `A8CliTests`, and CTest registers its suites, named `Cli...`. Each suite works on
+a temporary copy of the tracked parts of `test_data`, and files the commands move to the
+trash go to a folder of that copy, not the real trash. Two smoke tests run the built
+`a8cli` itself.
+
+- **CliRoundTrip:** every preset in `test_data` keeps all its values when written and
+  read back, writing is stable, and A8Manager-written files come back byte for byte.
+  A change that changes nothing leaves the file untouched.
+- **CliRoundTripRealPresets:** the same check for a folder of real presets, searched
+  recursively, given in `A8_REAL_PRESETS_DIR`. Skipped when that is not set.
+- **CliParams, CliPresetRead, CliPresetEdit, CliPresetFiles, CliSamples, CliZones,
+  CliArchives, CliMidi, CliValidate, CliSync, CliBuild, CliFrontEnd:** the commands,
+  including their refusals (samples are never overwritten, unedited values that would
+  change need `--allow-data-loss`), dry runs, JSON output, and exit codes.
+- **CliApplicationPaths:** the EditManager and PresetArchive code the application uses,
+  as the application calls it.

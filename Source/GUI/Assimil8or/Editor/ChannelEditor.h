@@ -2,7 +2,7 @@
 
 #include <JuceHeader.h>
 #include "CvInputComboBox.h"
-#include "EditManager.h"
+#include "../../../Assimil8or/Editor/EditManager.h"
 #include "FormatHelpers.h"
 #include "ZoneEditor.h"
 #include "Envelope/AREnvelopeComponent.h"
@@ -93,13 +93,7 @@ public:
     std::function<void (int channelIndex, int zoneIndex)> onActiveZoneChanged;
 
 private:
-    enum class VoltageBalanceType
-    {
-        distributeAcross5V,
-        distributeAcross10V,
-        distribute1vPerOct,
-        distribute1vPerOctMajor
-    };
+    using VoltageBalanceType = EditManager::VoltageBalanceType;
     AppProperties appProperties;
     ChannelProperties channelProperties;
     ChannelProperties uneditedChannelProperties;
