@@ -114,6 +114,15 @@ namespace FixerHelpers
         return newName + file.getFileExtension ();
     }
 
+    juce::String getNameProblem (const juce::String& name, int maxNameLength)
+    {
+        if (name.length () > maxNameLength)
+            return "'" + name + "' is longer than " + juce::String (maxNameLength) + " characters";
+        if (const auto invalidCharacters { name.removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
+            return "'" + name + "' has characters the Assimil8or does not accept: '" + invalidCharacters + "'";
+        return {};
+    }
+
     bool isRenamedBefore (const juce::File& first, const juce::File& second)
     {
         if (first.isDirectory () != second.isDirectory ())

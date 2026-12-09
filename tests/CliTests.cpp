@@ -1524,6 +1524,18 @@ namespace
         require (FixerHelpers::findSampleReferences (folder, "three.wav").size () == 4, "the presets should use three.wav");
     }
 
+    void testRenameDialogNameLimits ()
+    {
+        // the validator's Rename dialog only renames to a name the module accepts, counting the extension it adds
+        const auto sample { getTestDataFolder ().getChildFile ("TestPreset/3.wav") };
+        const auto typedName { juce::String::repeatedString ("a", 47) };
+        const auto newName { FixerHelpers::getNameKeepingExtension (sample, typedName) };
+        require (FixerHelpers::getNameProblem (newName, 47).contains ("longer than 47"), "47 typed characters and .wav should be too long for a sample");
+        require (FixerHelpers::getNameProblem (FixerHelpers::getNameKeepingExtension (sample, juce::String::repeatedString ("a", 43)), 47).isEmpty (), "43 characters and .wav should fit");
+        require (FixerHelpers::getNameProblem ("kick*.wav", 47).contains ("'*'"), "a character the module does not accept should be named");
+        require (FixerHelpers::getNameProblem (juce::String::repeatedString ("f", 32), 31).isNotEmpty () && FixerHelpers::getNameProblem ("Kit", 31).isEmpty (), "a folder's name has at most 31 characters");
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -2050,6 +2062,7 @@ int main (int argc, char** argv)
                                              { "validator automatic rename as the application uses it", testValidatorAutoRename },
                                              { "Delete folder as the file view does it", testDeleteFolderAsTheFileViewDoesIt },
                                              { "Rename dialog keeps the extension", testRenameDialogKeepsTheExtension },
+                                             { "Rename dialog name limits", testRenameDialogNameLimits },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });

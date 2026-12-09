@@ -28,6 +28,9 @@ namespace FixerHelpers
     juce::StringArray autoRename (std::vector<juce::File> filesToRename);
     // the name a file renamed to newName gets: when newName has no extension, it keeps the file's. a folder gets newName
     juce::String getNameKeepingExtension (juce::File file, const juce::String& newName);
+    // why name can not be a file's or folder's name on the Assimil8or: it is longer than maxNameLength (which includes the
+    // extension), or has characters the module does not accept. empty when it can
+    juce::String getNameProblem (const juce::String& name, int maxNameLength);
     // the order renames are made in: files, then folders, the deepest first, so a rename never moves something still to be renamed
     bool isRenamedBefore (const juce::File& first, const juce::File& second);
 
