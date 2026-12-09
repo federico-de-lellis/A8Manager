@@ -128,10 +128,9 @@ For agents:
 ## Known issues in the application (not fixed, candidates for upstream)
 
 - The validator window's automatic rename does not update presets that use a renamed sample, and applies the 47 character file limit to folders (31).
-- Channel Revert copies the whole preset tree into the channel.
 - Deleting a folder is permanent, and fails for folders that are not empty.
 - The validator reports the preset file's size for a sample it can not read.
 - Exporting a zip over an existing file appends to it, and importing a zip overwrites samples already in the folder.
 - On macOS, the folder listing (JUCE through NSFileManager) hides `._` files, so the validator never reports them. Files the application writes to a card get `._` files.
 
-Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets. Saving also dropped the lines the extended firmware (Tallent Edition) appends to presets; they are now kept. In the preset list, Move up/down left the moved files with their old numbers, and saving the edited preset after a move overwrote the preset that took its file; Paste asked before overwriting according to the selected preset, not the one it pastes over (the pasted number was already right).
+Fixed in this fork: the writer dropped the settings of channels that have no sample in zone 1, losing data in 14 of 137 factory presets. Saving also dropped the lines the extended firmware (Tallent Edition) appends to presets; they are now kept. In the preset list, Move up/down left the moved files with their old numbers, and saving the edited preset after a move overwrote the preset that took its file; Paste asked before overwriting according to the selected preset, not the one it pastes over (the pasted number was already right). A channel's Revert put back channel 1's settings, whichever channel it was; it now reverts that channel, through `EditManager::revertChannelSettings`.
