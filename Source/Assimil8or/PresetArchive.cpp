@@ -61,4 +61,43 @@ namespace PresetArchive
             }
         }
     }
+
+    ImportCheck checkImport (juce::File archiveFile, juce::File sampleFolder)
+    {
+        ImportCheck importCheck;
+        juce::ZipFile archive (archiveFile);
+        for (auto entryIndex { 0 }; entryIndex < archive.getNumEntries (); ++entryIndex)
+        {
+            const auto entryName { archive.getEntry (entryIndex)->filename };
+            if (entryName.endsWithIgnoreCase (".yml"))
+            {
+                ++importCheck.numPresets;
+                continue;
+            }
+            if (entryName.containsAnyOf ("/\\") || entryName.contains ("..") || entryName.isEmpty ())
+            {
+                importCheck.entriesNotFileNames.add (entryName);
+                continue;
+            }
+            const auto destinationFile { sampleFolder.getChildFile (entryName) };
+            if (! destinationFile.exists ())
+            {
+                importCheck.samplesToExtract.add (entryName);
+                continue;
+            }
+            std::unique_ptr<juce::InputStream> entryStream { archive.createStreamForEntry (entryIndex) };
+            juce::FileInputStream existingStream (destinationFile);
+            juce::MemoryBlock entryData;
+            juce::MemoryBlock existingData;
+            if (entryStream != nullptr)
+                entryStream->readIntoMemoryBlock (entryData);
+            if (existingStream.openedOk ())
+                existingStream.readIntoMemoryBlock (existingData);
+            if (entryStream == nullptr || entryData != existingData)
+                importCheck.samplesThatDiffer.add (entryName);
+            else
+                importCheck.samplesAlreadyThere.add (entryName);
+        }
+        return importCheck;
+    }
 }
