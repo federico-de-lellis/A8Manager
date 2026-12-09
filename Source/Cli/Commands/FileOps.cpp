@@ -1,27 +1,19 @@
 #include "FileOps.h"
+#include "Assimil8or/Trash.h"
 #include <sys/mount.h>
 
 namespace Cli
 {
     namespace FileOps
     {
-        namespace
-        {
-            std::function<bool (juce::File)>& getTrashHandler ()
-            {
-                static std::function<bool (juce::File)> trashHandler { [] (juce::File file) { return file.moveToTrash (); } };
-                return trashHandler;
-            }
-        }
-
         bool moveToTrash (juce::File file)
         {
-            return getTrashHandler () (file);
+            return Trash::moveToTrash (file);
         }
 
         void setTrashHandler (std::function<bool (juce::File)> trashHandler)
         {
-            getTrashHandler () = trashHandler;
+            Trash::setHandler (trashHandler);
         }
 
         bool storesAttributesInAppleDoubleFiles (juce::File file)
