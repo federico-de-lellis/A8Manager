@@ -443,7 +443,9 @@ namespace Cli
                 extractFolder.createDirectory ();
             const juce::ScopeGuard removeTemporaryFolder { [&extractFolder, &args] () { if (args.writeOptions.dryRun) extractFolder.deleteRecursively (); } };
             juce::ValueTree importedPresetVT;
-            PresetArchive::importArchive (args.archiveFile, extractFolder, false, [&importedPresetVT] (juce::ValueTree presetVT) { importedPresetVT = presetVT.createCopy (); });
+            if (const auto importError { PresetArchive::importArchive (args.archiveFile, extractFolder, [&importedPresetVT] (juce::ValueTree presetVT) { importedPresetVT = presetVT.createCopy (); }) };
+                importError.isNotEmpty ())
+                return CommandResult::failure (commandName, ErrorCode::ioFailure, importError);
 
             auto result { CommandResult::success (commandName, {}) };
             for (const auto& sampleName : samplesToExtract)

@@ -3,7 +3,7 @@
 
 namespace PresetArchive
 {
-    void exportArchive (juce::File archiveFile, juce::ValueTree presetPropertiesVT, const std::set<juce::File>& sampleFiles)
+    bool exportArchive (juce::File archiveFile, juce::ValueTree presetPropertiesVT, const std::set<juce::File>& sampleFiles)
     {
         // create temp folder to hold temp preset file
         auto tempFolder { archiveFile.getParentDirectory ().getChildFile ("temp_" + juce::String::toHexString (juce::Random::getSystemRandom ().nextInt ())) };
@@ -21,17 +21,27 @@ namespace PresetArchive
         for (auto& sampleFile : sampleFiles)
             exportContainerBuilder.addFile (sampleFile, 9);
 
-        // write out zip file
+        // write out zip file. a file's output stream appends to it, so the archive is written to a temporary file, which
+        // then replaces archiveFile
+        juce::TemporaryFile temporaryArchive (archiveFile);
+        auto written { false };
         {
-            auto outputStream { archiveFile.createOutputStream () };
-            exportContainerBuilder.writeToStream (*outputStream, nullptr);
+            auto outputStream { temporaryArchive.getFile ().createOutputStream () };
+            written = outputStream != nullptr && exportContainerBuilder.writeToStream (*outputStream, nullptr);
         }
+        written = written && temporaryArchive.overwriteTargetFileWithTemporary ();
         // clean up temp folder
         tempFolder.deleteRecursively ();
+        return written;
     }
 
-    void importArchive (juce::File archiveFile, juce::File sampleFolder, bool overwriteExistingFiles, std::function<void (juce::ValueTree presetPropertiesVT)> onPreset)
+    juce::String importArchive (juce::File archiveFile, juce::File sampleFolder, std::function<void (juce::ValueTree presetPropertiesVT)> onPreset)
     {
+        // a sample already in the folder may be used by other presets, so it is never replaced
+        if (const auto importCheck { checkImport (archiveFile, sampleFolder) }; ! importCheck.samplesThatDiffer.isEmpty ())
+            return "Nothing was imported. These files are already in '" + sampleFolder.getFileName () + "', with other contents than the archive's: " +
+                   importCheck.samplesThatDiffer.joinIntoString (", ") + ". Rename them, or the archive's, first";
+
         juce::ZipFile importContainerReader (archiveFile);
 
         for (auto curEntryIndex { 0 }; curEntryIndex < importContainerReader.getNumEntries (); ++curEntryIndex)
@@ -57,9 +67,10 @@ namespace PresetArchive
             else
             {
                 // extract this file into the sample folder
-                importContainerReader.uncompressEntry (curEntryIndex, sampleFolder, overwriteExistingFiles);
+                importContainerReader.uncompressEntry (curEntryIndex, sampleFolder, false);
             }
         }
+        return {};
     }
 
     ImportCheck checkImport (juce::File archiveFile, juce::File sampleFolder)
