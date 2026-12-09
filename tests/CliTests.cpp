@@ -760,6 +760,24 @@ namespace
                  "Grain1 : 1 600 400 20 0 0 0 50 100 100 0 0" }.joinIntoString ("\n") && originalText.contains ("ExtrasFormat : 2"), "the other lines should be as they were, in format 3");
     }
 
+    void testExtendedPolyAndDirection ()
+    {
+        // firmware 1.3.0 keeps each channel's Poly and playback direction after the mix settings (MixFX15 and MixFX16). a mix
+        // edit keeps them, without --allow-data-loss, and a channel copy moves them
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("ExtendedFirmware/prst002.yml") };
+        require (presetFile.replaceWithText (readFile (presetFile).trimEnd () + "\r\n  MixFX15 : 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0\r\n  MixFX16 : 2 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0"),
+                 "could not write the preset");
+        const auto edited { Cli::PresetCommands::set ({ presetFile, { { "MixReverbDecay", "5" } }, writeOptions () }) };
+        require (edited.isOk (), "a mix edit should keep Poly and direction, and not be refused: " + edited.errorMessage);
+        const auto lines { readExtraLines (presetFile) };
+        require (lines.contains ("MixFX15 : 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0") && lines.contains ("MixFX16 : 2 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0") &&
+                 lines.contains ("MixFX6 : 0 0 0 0 0 0 0 0 0 1 50 20 80 40 50 5"), "Poly and direction should be kept: " + lines.joinIntoString (" | "));
+        const auto copied { runCli ({ "channel", "copy", presetFile.getFullPathName (), "1", "3" }) };
+        require (copied.exitCode == 0 && readExtraLines (presetFile).contains ("MixFX15 : 0 0 0 0 0 0 0 0 1 0 1 0 0 0 0 0") &&
+                 readExtraLines (presetFile).contains ("MixFX16 : 2 4 0 0 2 4 0 0 0 0 0 0 0 0 0 0"), "a channel copy should move Poly and direction: " + copied.out + copied.err);
+    }
+
     void testExtendedFrontEnd ()
     {
         const auto presetPath { getTestDataFolder ().getChildFile ("TestPreset/prst002.yml").getFullPathName () };
@@ -1857,6 +1875,7 @@ int main (int argc, char** argv)
                                              { "extended settings follow zones and channels", testExtendedSettingsFollowZonesAndChannels },
                                              { "extended copy, paste, default, and revert", testExtendedCopyPasteDefaultRevert },
                                              { "extended values through the EditManager", testExtendedValuesThroughEditManager },
+                                             { "extended Poly and direction (firmware 1.3.0)", testExtendedPolyAndDirection },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--extended-golden")
             runTests ("extended firmware golden", { { "a8cli's extended output is as recorded", testExtendedGolden } });

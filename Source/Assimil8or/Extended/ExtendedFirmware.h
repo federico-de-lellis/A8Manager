@@ -72,6 +72,12 @@ namespace ExtendedFirmware
     // reverb algorithms from this one (7 NonLin) up are gated: their Decay is the gate's length
     const auto kMixAlgoGated { 6 };
     const auto kMixSettingsBytes { 161 };
+    // from version 1.3.0, the bytes after the mix settings hold each channel's Poly (a byte, 1 On) and playback direction (two
+    // bytes: flags, 2 Ping-Pong, and the Reverse CV source + 4, 0 Off). they are not mix settings: they are kept whatever the
+    // first byte is, and move with a channel when it is copied (PRESET_FORMAT.md, ext/records.c)
+    const auto kChannelPlaybackBytes { 3 };
+    int getPolyOffset (int channelIndex);
+    int getDirectionOffset (int channelIndex);
     // a compressor's settings: one for each channel, and one for the mix
     enum MixCompField { compRatio, compThreshold, compAttack, compRelease, compDrive, compGain, compMix, compSidechain, kMixCompFields };
     // the reverb's and the delay's settings
