@@ -17,6 +17,8 @@ namespace FixerHelpers
     juce::Array<juce::File> findPresetFiles (juce::File folder);
     // the presets in folder that use the sample sampleName, in preset number order
     std::vector<SampleReference> findSampleReferences (juce::File folder, const juce::String& sampleName);
+    // the order renames are made in: files, then folders, the deepest first, so a rename never moves something still to be renamed
+    bool isRenamedBefore (const juce::File& first, const juce::File& second);
 
     // the name the validator's 'rename' fix gives a file whose name is too long, or has characters the Assimil8or does
     // not accept: those characters are removed, then lower case vowels, then the name is shortened, and a number added

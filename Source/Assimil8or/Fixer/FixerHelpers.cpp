@@ -55,6 +55,13 @@ namespace FixerHelpers
         return references;
     }
 
+    bool isRenamedBefore (const juce::File& first, const juce::File& second)
+    {
+        if (first.isDirectory () != second.isDirectory ())
+            return ! first.isDirectory ();
+        return first.getFullPathName ().length () > second.getFullPathName ().length ();
+    }
+
     juce::File getAutoRenamedFile (juce::File fileToRename, int maxNameLength)
     {
         auto getNewFile = [&fileToRename] (juce::String newName)
