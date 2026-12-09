@@ -8,6 +8,7 @@
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/PresetArchive.h"
 #include "Assimil8or/Fixer/FixerHelpers.h"
+#include "Assimil8or/Trash.h"
 #include "Cli/Commands/EditSession.h"
 #include "Cli/Commands/BuildCommands.h"
 #include "Cli/Commands/MidiCommands.h"
@@ -1491,6 +1492,22 @@ namespace
         require (newSample.existsAsFile () && readFile (badPreset) == badPresetText, "nothing should change when the rename is refused");
     }
 
+    void testDeleteFolderAsTheFileViewDoesIt ()
+    {
+        // the file view's Delete moves a folder to the trash with what is in it. it used to remove only an empty folder, for good
+        TestDataFixture fixture;
+        const auto folder { fixture.root.getChildFile ("Drums") };
+        require (fixture.data.getChildFile ("TestPreset").copyDirectoryTo (folder), "could not copy TestPreset");
+        const auto numFiles { folder.getNumberOfChildFiles (juce::File::findFiles) };
+        require (Trash::moveToTrash (folder), "a folder that is not empty should be moved to the trash");
+        require (! folder.exists (), "the folder should be gone from the card");
+        const auto trashedFolder { fixture.trash.getChildFile ("Drums") };
+        require (trashedFolder.isDirectory () && trashedFolder.getNumberOfChildFiles (juce::File::findFiles) == numFiles, "the folder should be in the trash, with its files");
+
+        const auto emptyFolder { fixture.root.getChildFile ("Empty") };
+        require (emptyFolder.createDirectory () && Trash::moveToTrash (emptyFolder) && fixture.trash.getChildFile ("Empty").isDirectory (), "an empty folder should be moved to the trash too");
+    }
+
     void testRenameDialogKeepsTheExtension ()
     {
         // the validator's Rename dialog: a name typed without an extension keeps the file's, a folder's name is as typed
@@ -1516,18 +1533,36 @@ namespace
         for (auto sampleNumber { 1 }; sampleNumber <= 8; ++sampleNumber)
             sampleFiles.insert (folder.getChildFile (juce::String (sampleNumber) + ".wav"));
         const auto archiveFile { fixture.root.getChildFile ("editor.zip") };
-        PresetArchive::exportArchive (archiveFile, loaded.presetVT, sampleFiles);
-        juce::ZipFile zipFile (archiveFile);
-        require (zipFile.getNumEntries () == 9 && zipFile.getEntry (0)->filename == "editor.yml", "the archive should hold editor.yml and 8 samples");
+        require (PresetArchive::exportArchive (archiveFile, loaded.presetVT, sampleFiles), "the archive should be written");
+        const auto archiveSize { archiveFile.getSize () };
+        {
+            juce::ZipFile zipFile (archiveFile);
+            require (zipFile.getNumEntries () == 9 && zipFile.getEntry (0)->filename == "editor.yml", "the archive should hold editor.yml and 8 samples");
+        }
         require (fixture.root.getNumberOfChildFiles (juce::File::findDirectories, "temp_*") == 0, "the temporary folder was left behind");
 
-        // the editor imports with overwrite on, so a different sample of the same name is replaced, as before
+        // the editor's file chooser asks before an existing file is replaced. it is replaced, not appended to
+        require (archiveFile.replaceWithText (juce::String::repeatedString ("x", 4096)), "could not write over editor.zip");
+        require (PresetArchive::exportArchive (archiveFile, loaded.presetVT, sampleFiles), "the archive should be written over the old file");
+        require (archiveFile.getSize () == archiveSize && ! archiveFile.loadFileAsString ().startsWith ("xxxx"),
+                 "the old file should be replaced, not appended to. it has " + juce::String (archiveFile.getSize ()) + " bytes instead of " + juce::String (archiveSize));
+        require (fixture.root.getNumberOfChildFiles (juce::File::findFiles, "editor*") == 1, "the temporary archive was left behind");
+
+        // a different sample of the same name is already there. it may be used by other presets, so nothing is imported
         writeIntegerWav (fixture.other.getChildFile ("3.wav"), 2);
+        const auto otherSampleSize { fixture.other.getChildFile ("3.wav").getSize () };
         auto numPresets { 0 };
         juce::ValueTree importedVT;
-        PresetArchive::importArchive (archiveFile, fixture.other, true, [&numPresets, &importedVT] (juce::ValueTree presetVT) { ++numPresets; importedVT = presetVT.createCopy (); });
+        auto onPreset = [&numPresets, &importedVT] (juce::ValueTree presetVT) { ++numPresets; importedVT = presetVT.createCopy (); };
+        const auto refusal { PresetArchive::importArchive (archiveFile, fixture.other, onPreset) };
+        require (refusal.contains ("3.wav") && numPresets == 0, "the import should be refused, naming 3.wav");
+        require (fixture.other.getChildFile ("3.wav").getSize () == otherSampleSize && ! fixture.other.getChildFile ("1.wav").exists (), "nothing should be extracted or replaced");
+
+        // the same sample already there is kept as it is
+        require (folder.getChildFile ("3.wav").copyFileTo (fixture.other.getChildFile ("3.wav")), "could not copy 3.wav");
+        require (PresetArchive::importArchive (archiveFile, fixture.other, onPreset).isEmpty (), "the import should work");
         require (numPresets == 1 && Cli::PresetEdits::diffPresets (loaded.presetVT, importedVT).empty (), "the editor should get the exported preset");
-        require (Cli::FileOps::haveSameContents (folder.getChildFile ("3.wav"), fixture.other.getChildFile ("3.wav")), "with overwrite on, 3.wav should be replaced");
+        require (Cli::FileOps::haveSameContents (folder.getChildFile ("1.wav"), fixture.other.getChildFile ("1.wav")), "the samples should be extracted");
         require (fixture.other.getNumberOfChildFiles (juce::File::findDirectories, "temp_*") == 0, "the temporary folder was left behind");
     }
 
@@ -1598,6 +1633,28 @@ namespace
         require (problems.isOk () && problems.outcome == Cli::ErrorCode::validationFailed && problems.getExitCode () == 5, "errors should give the VALIDATION_FAILED outcome");
         require (static_cast<int> (problems.data ["summary"]["errors"]) == 3, "expected 3 errors, got " + problems.data ["summary"]["errors"].toString ());
         require (static_cast<int> (problems.data ["summary"]["macosMetadata"]) == 2, "the ._ file and .DS_Store should be found");
+    }
+
+    void testValidateUnreadableSampleSize ()
+    {
+        // a preset's sample that can not be read as audio is reported with the sample's size, not the preset file's
+        TestDataFixture fixture;
+        const auto folder { makeCleanFolder (fixture) };
+        const juce::String notAudio { "these bytes are not audio" };
+        require (folder.getChildFile ("3.wav").replaceWithText (notAudio), "could not write 3.wav");
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder.getParentDirectory ();
+        const auto result { Cli::ValidateCommands::validate (validateArgs) };
+        const auto expectedText { "'3.wav' unknown audio format. size = " + juce::String (notAudio.length ()) + "]" };
+        auto numPresetsReporting { 0 };
+        for (const auto& resultEntry : *result.data ["results"].getArray ())
+        {
+            if (! resultEntry ["file"].toString ().endsWith (".yml") || ! resultEntry ["text"].toString ().contains ("'3.wav' unknown audio format"))
+                continue;
+            require (resultEntry ["text"].toString ().contains (expectedText), "expected '" + expectedText + "', got '" + resultEntry ["text"].toString () + "'");
+            ++numPresetsReporting;
+        }
+        require (numPresetsReporting > 0, "a preset using 3.wav should report it: " + juce::JSON::toString (result.data ["results"]));
     }
 
     void testValidateExtendedFirmware ()
@@ -1991,12 +2048,14 @@ int main (int argc, char** argv)
             runTests ("application paths", { { "EditManager reports assignment failures", testEditManagerReportsAssignFailures },
                                              { "channel Revert as the editor uses it", testChannelRevert },
                                              { "validator automatic rename as the application uses it", testValidatorAutoRename },
+                                             { "Delete folder as the file view does it", testDeleteFolderAsTheFileViewDoesIt },
                                              { "Rename dialog keeps the extension", testRenameDialogKeepsTheExtension },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });
         else if (selection == "--validate")
             runTests ("validate", { { "validate a clean folder and one with problems", testValidateCleanAndProblems },
+                                    { "validate an unreadable sample's size", testValidateUnreadableSampleSize },
                                     { "validate extended firmware presets", testValidateExtendedFirmware },
                                     { "validate fixes", testValidateFixes },
                                     { "clean macOS metadata", testCleanMacMetadata } });
