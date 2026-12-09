@@ -133,16 +133,13 @@ namespace Cli
 
                 if (args.fixNames)
                 {
-                    // files, then folders, the deepest first, so a rename never moves something still to be renamed
                     std::vector<Fix> renames;
                     for (const auto& fix : fixes)
                         if ((fix.type == FixerEntryProperties::FixerTypeRenameFile || fix.type == FixerEntryProperties::FixerTypeRenameFolder) && fix.file.exists ())
                             renames.push_back (fix);
                     std::stable_sort (renames.begin (), renames.end (), [] (const Fix& first, const Fix& second)
                     {
-                        if (first.file.isDirectory () != second.file.isDirectory ())
-                            return ! first.file.isDirectory ();
-                        return first.file.getFullPathName ().length () > second.file.getFullPathName ().length ();
+                        return FixerHelpers::isRenamedBefore (first.file, second.file);
                     });
 
                     for (const auto& fix : renames)
