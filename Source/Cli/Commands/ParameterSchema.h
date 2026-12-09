@@ -52,6 +52,8 @@ namespace Cli
         juce::String description;
         std::function<juce::var (juce::ValueTree)> getValue;
         std::function<void (juce::ValueTree, const juce::var&)> setValue;
+        // the channel's stock parameters that an extended one changes with it (ie. PingPong sets LoopMode)
+        juce::StringArray changesStockParameters;
     };
 
     namespace ParameterSchema

@@ -106,9 +106,9 @@ namespace
         require (countScope ("preset", "stock") == 11, "expected 11 preset parameters, got " + juce::String (countScope ("preset", "stock")));
         require (countScope ("channel", "stock") == 40, "expected 40 channel parameters, got " + juce::String (countScope ("channel", "stock")));
         require (countScope ("zone", "stock") == 9, "expected 9 zone parameters, got " + juce::String (countScope ("zone", "stock")));
-        // and the extended firmware's settings: EQ, filter, grain, and Time Lock
-        require (countScope ("preset", "extended") == 30 && countScope ("channel", "extended") == 65 && countScope ("zone", "extended") == 30,
-                 "expected 30 extended preset, 65 channel, and 30 zone parameters, got " + juce::String (countScope ("preset", "extended")) + ", " +
+        // and the extended firmware's settings: EQ, filter, grain, Time Lock, the mix effects, and playback
+        require (countScope ("preset", "extended") == 30 && countScope ("channel", "extended") == 68 && countScope ("zone", "extended") == 30,
+                 "expected 30 extended preset, 68 channel, and 30 zone parameters, got " + juce::String (countScope ("preset", "extended")) + ", " +
                  juce::String (countScope ("channel", "extended")) + " and " + juce::String (countScope ("zone", "extended")));
     }
 
@@ -1276,6 +1276,40 @@ namespace
                  "Revert should bring back the channel's settings as loaded, Grain On too: " + lines ().joinIntoString (" | "));
     }
 
+    void testExtendedPlaybackEdits ()
+    {
+        // firmware 1.3.0's Poly, Ping-Pong, and Reverse CV can be read and edited. Ping-Pong sets the stock Loop Mode to Loop, and
+        // a Reverse CV input the stock Reverse off, as the module does, through a8cli and through the application's EditManager
+        TestDataFixture fixture;
+        const auto presetFile { fixture.data.getChildFile ("ExtendedFirmware/prst002.yml") };
+        require (presetFile.replaceWithText (readFile (presetFile).trimEnd () + "\r\n  MixFX15 : 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0\r\n  MixFX16 : 2 4 0 0 0 0 0 0 0 0 0 0 0 0 0 0"),
+                 "could not write the preset");
+        require (static_cast<int> (showChannel (presetFile, 1, "Poly")) == 1 && static_cast<bool> (showChannel (presetFile, 1, "PingPong")) &&
+                 showChannel (presetFile, 1, "ReverseCv").toString () == "1A", "channel 1's Poly, Ping-Pong, and Reverse CV should be read");
+
+        require (Cli::PresetCommands::set ({ presetFile, { { "channel.2.Reverse", "1" }, { "channel.2.LoopMode", "No Loop" } }, writeOptions () }).isOk (), "could not set up channel 2");
+        const auto edited { Cli::PresetCommands::set ({ presetFile, { { "channel.2.Poly", "On" }, { "channel.2.PingPong", "On" }, { "channel.2.ReverseCv", "2B" } }, writeOptions () }) };
+        require (edited.isOk (), "the edits should not need --allow-data-loss: " + edited.errorMessage);
+        require (static_cast<int> (showChannel (presetFile, 2, "LoopMode")) == 1 && ! static_cast<bool> (showChannel (presetFile, 2, "Reverse")),
+                 "Ping-Pong should set Loop Mode to Loop, and Reverse CV turn Reverse off");
+        const auto lines { readExtraLines (presetFile) };
+        require (lines.contains ("MixFX15 : 0 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0") && lines.contains ("MixFX16 : 2 4 2 8 0 0 0 0 0 0 0 0 0 0 0 0") &&
+                 ! lines.joinIntoString ("\n").contains ("MixFX1 :"), "the bytes should be set, and the mix settings left at their defaults: " + lines.joinIntoString (" | "));
+
+        // the application's editor
+        const auto loadedPreset { Cli::PresetFiles::load (presetFile) };
+        Cli::EditSession editSession (presetFile.getParentDirectory ());
+        editSession.load (loadedPreset.presetVT);
+        PresetProperties presetProperties (editSession.getPresetVT (), PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+        ChannelProperties channel3 (presetProperties.getChannelVT (2), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
+        channel3.setReverse (true, false);
+        editSession.getEditManager ().setExtendedValue (*ExtendedParameterList::findParameter (ExtendedParameterList::Scope::channel, "PingPong"), 2, 0, true);
+        editSession.getEditManager ().setExtendedValue (*ExtendedParameterList::findParameter (ExtendedParameterList::Scope::channel, "ReverseCv"), 2, 0, "3C");
+        const auto settings { ExtendedSettings::fromPreset (editSession.getPresetVT ()) };
+        require (settings.getPingPong (2) && settings.getReverseCvSource (2) == 8 && channel3.getLoopMode () == 1 && ! channel3.getReverse (),
+                 "the editor should set Ping-Pong and Reverse CV with the stock settings they need");
+    }
+
     void testExtendedValuesThroughEditManager ()
     {
         // the application's editor sets one extended setting at a time through the EditManager
@@ -2122,6 +2156,7 @@ int main (int argc, char** argv)
                                              { "extended copy, paste, default, and revert", testExtendedCopyPasteDefaultRevert },
                                              { "extended values through the EditManager", testExtendedValuesThroughEditManager },
                                              { "extended Poly and direction (firmware 1.3.0)", testExtendedPolyAndDirection },
+                                             { "extended Poly and direction edits", testExtendedPlaybackEdits },
                                              { "extended front end", testExtendedFrontEnd } });
         else if (selection == "--extended-golden")
             runTests ("extended firmware golden", { { "a8cli's extended output is as recorded", testExtendedGolden } });

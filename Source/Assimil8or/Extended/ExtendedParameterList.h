@@ -36,7 +36,8 @@ namespace ExtendedParameterList
         sends,
         reverb,
         delay,
-        mixComp
+        mixComp,
+        playback
     };
 
     struct Parameter
@@ -51,6 +52,10 @@ namespace ExtendedParameterList
         juce::String description;
         std::function<juce::var (const ExtendedSettings& settings, int channelIndex, int zoneIndex)> getValue;
         std::function<void (ExtendedSettings& settings, int channelIndex, int zoneIndex, const juce::var& value)> setValue;
+        // the channel's stock settings the module changes with this one (ie. Ping-Pong sets the Loop Mode to Loop), which every
+        // editor applies after setValue, and their names in the preset file
+        std::function<void (juce::ValueTree channelVT, const juce::var& value)> setStockValues;
+        juce::StringArray stockParameterNames;
 
         // for editors
         Page page { Page::eq };
