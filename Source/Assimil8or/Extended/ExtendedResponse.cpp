@@ -9,7 +9,8 @@ namespace ExtendedResponse
         const auto kPi { juce::MathConstants<double>::pi };
         // the EQ's coefficients are fixed point, Q4.28 (EQ_UNITY), and its graph is worked out from them
         const auto kEqUnity { 268435456.0 };
-        const auto kEqSections { 5 };
+        // the most sections an EQ has: the high pass's two, and one for each band. only checked in debug builds
+        [[maybe_unused]] const auto kEqSections { 5 };
         const auto kEqQStepsPerOctave { 8 };
 
         double getStepHz (int step)
