@@ -2,6 +2,7 @@
 #include "CommandResult.h"
 #include "Assimil8or/Assimil8orPreset.h"
 #include "Assimil8or/FileTypeHelpers.h"
+#include "Assimil8or/Fixer/FixerHelpers.h"
 #include "ParameterSchema.h"
 #include "Assimil8or/Preset/ParameterPresetListProperties.h"
 #include "Assimil8or/Preset/PresetHelpers.h"
@@ -32,20 +33,7 @@ namespace Cli
 
         juce::Array<juce::File> findPresetFiles (juce::File folder)
         {
-            juce::Array<juce::File> presetFiles;
-            for (const auto& entry : juce::RangedDirectoryIterator (folder, false, "*", juce::File::findFiles))
-                if (FileTypeHelpers::isPresetFile (entry.getFile ()))
-                    presetFiles.add (entry.getFile ());
-
-            std::sort (presetFiles.begin (), presetFiles.end (), [] (const juce::File& first, const juce::File& second)
-            {
-                const auto firstNumber { FileTypeHelpers::getPresetNumberFromName (first) };
-                const auto secondNumber { FileTypeHelpers::getPresetNumberFromName (second) };
-                if (firstNumber != secondNumber)
-                    return firstNumber < secondNumber;
-                return first.getFileName () < second.getFileName ();
-            });
-            return presetFiles;
+            return FixerHelpers::findPresetFiles (folder);
         }
 
         juce::var getParseErrorList (const LoadedPreset& loadedPreset)
@@ -69,24 +57,12 @@ namespace Cli
         std::vector<std::pair<juce::File, juce::StringArray>> findSampleReferences (juce::File folder, const juce::String& sampleName)
         {
             std::vector<std::pair<juce::File, juce::StringArray>> references;
-            for (const auto& presetFile : findPresetFiles (folder))
+            for (const auto& reference : FixerHelpers::findSampleReferences (folder, sampleName))
             {
-                const auto loadedPreset { load (presetFile) };
                 juce::StringArray paths;
-                PresetProperties presetProperties (loadedPreset.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
-                presetProperties.forEachChannel ([&paths, &sampleName] (juce::ValueTree channelVT, int channelIndex)
-                {
-                    ChannelProperties channelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
-                    channelProperties.forEachZone ([&paths, &sampleName, channelIndex] (juce::ValueTree zoneVT, int zoneIndex)
-                    {
-                        if (ZoneProperties (zoneVT, ZoneProperties::WrapperType::client, ZoneProperties::EnableCallbacks::no).getSample () == sampleName)
-                            paths.add ("channel." + juce::String (channelIndex + 1) + ".zone." + juce::String (zoneIndex + 1) + ".Sample");
-                        return true;
-                    });
-                    return true;
-                });
-                if (! paths.isEmpty ())
-                    references.emplace_back (presetFile, paths);
+                for (const auto& [channelIndex, zoneIndex] : reference.zones)
+                    paths.add ("channel." + juce::String (channelIndex + 1) + ".zone." + juce::String (zoneIndex + 1) + ".Sample");
+                references.emplace_back (reference.presetFile, paths);
             }
             return references;
         }
