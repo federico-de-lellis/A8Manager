@@ -402,38 +402,17 @@ namespace Cli
                 return notFound (commandName, "folder", args.folder);
 
             // check every entry before anything is extracted
-            juce::ZipFile archive (args.archiveFile);
-            auto numPresets { 0 };
-            juce::StringArray samplesToExtract;
-            juce::StringArray samplesAlreadyThere;
-            for (auto entryIndex { 0 }; entryIndex < archive.getNumEntries (); ++entryIndex)
+            const auto importCheck { PresetArchive::checkImport (args.archiveFile, args.folder) };
+            const auto numPresets { importCheck.numPresets };
+            const auto& samplesToExtract { importCheck.samplesToExtract };
+            const auto& samplesAlreadyThere { importCheck.samplesAlreadyThere };
+            if (! importCheck.entriesNotFileNames.isEmpty ())
+                return CommandResult::failure (commandName, ErrorCode::refused, "the archive contains '" + importCheck.entriesNotFileNames [0] + "', which is not a file name. only files at the top of the archive are imported");
+            if (! importCheck.samplesThatDiffer.isEmpty ())
             {
-                const auto entryName { archive.getEntry (entryIndex)->filename };
-                if (entryName.endsWithIgnoreCase (".yml"))
-                {
-                    ++numPresets;
-                    continue;
-                }
-                if (entryName.containsAnyOf ("/\\") || entryName.contains ("..") || entryName.isEmpty ())
-                    return CommandResult::failure (commandName, ErrorCode::refused, "the archive contains '" + entryName + "', which is not a file name. only files at the top of the archive are imported");
-                const auto destinationFile { args.folder.getChildFile (entryName) };
-                if (destinationFile.exists ())
-                {
-                    std::unique_ptr<juce::InputStream> entryStream { archive.createStreamForEntry (entryIndex) };
-                    juce::FileInputStream existingStream (destinationFile);
-                    juce::MemoryBlock entryData;
-                    juce::MemoryBlock existingData;
-                    if (entryStream != nullptr)
-                        entryStream->readIntoMemoryBlock (entryData);
-                    if (existingStream.openedOk ())
-                        existingStream.readIntoMemoryBlock (existingData);
-                    if (entryStream == nullptr || entryData != existingData)
-                        return CommandResult::failure (commandName, ErrorCode::refused, "a different file named '" + entryName + "' is already in " + args.folder.getFullPathName () +
-                                                       ". samples are never overwritten. rename one of them first", VarObject ().set ("file", destinationFile.getFullPathName ()));
-                    samplesAlreadyThere.add (entryName);
-                    continue;
-                }
-                samplesToExtract.add (entryName);
+                const auto& entryName { importCheck.samplesThatDiffer [0] };
+                return CommandResult::failure (commandName, ErrorCode::refused, "a different file named '" + entryName + "' is already in " + args.folder.getFullPathName () +
+                                               ". samples are never overwritten. rename one of them first", VarObject ().set ("file", args.folder.getChildFile (entryName).getFullPathName ()));
             }
             if (numPresets == 0)
                 return CommandResult::failure (commandName, ErrorCode::invalidValue, args.archiveFile.getFileName () + " contains no preset (.yml) file");
@@ -464,7 +443,9 @@ namespace Cli
                 extractFolder.createDirectory ();
             const juce::ScopeGuard removeTemporaryFolder { [&extractFolder, &args] () { if (args.writeOptions.dryRun) extractFolder.deleteRecursively (); } };
             juce::ValueTree importedPresetVT;
-            PresetArchive::importArchive (args.archiveFile, extractFolder, false, [&importedPresetVT] (juce::ValueTree presetVT) { importedPresetVT = presetVT.createCopy (); });
+            if (const auto importError { PresetArchive::importArchive (args.archiveFile, extractFolder, [&importedPresetVT] (juce::ValueTree presetVT) { importedPresetVT = presetVT.createCopy (); }) };
+                importError.isNotEmpty ())
+                return CommandResult::failure (commandName, ErrorCode::ioFailure, importError);
 
             auto result { CommandResult::success (commandName, {}) };
             for (const auto& sampleName : samplesToExtract)
