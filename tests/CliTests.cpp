@@ -1533,6 +1533,28 @@ namespace
         require (static_cast<int> (problems.data ["summary"]["macosMetadata"]) == 2, "the ._ file and .DS_Store should be found");
     }
 
+    void testValidateUnreadableSampleSize ()
+    {
+        // a preset's sample that can not be read as audio is reported with the sample's size, not the preset file's
+        TestDataFixture fixture;
+        const auto folder { makeCleanFolder (fixture) };
+        const juce::String notAudio { "these bytes are not audio" };
+        require (folder.getChildFile ("3.wav").replaceWithText (notAudio), "could not write 3.wav");
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder.getParentDirectory ();
+        const auto result { Cli::ValidateCommands::validate (validateArgs) };
+        const auto expectedText { "'3.wav' unknown audio format. size = " + juce::String (notAudio.length ()) + "]" };
+        auto numPresetsReporting { 0 };
+        for (const auto& resultEntry : *result.data ["results"].getArray ())
+        {
+            if (! resultEntry ["file"].toString ().endsWith (".yml") || ! resultEntry ["text"].toString ().contains ("'3.wav' unknown audio format"))
+                continue;
+            require (resultEntry ["text"].toString ().contains (expectedText), "expected '" + expectedText + "', got '" + resultEntry ["text"].toString () + "'");
+            ++numPresetsReporting;
+        }
+        require (numPresetsReporting > 0, "a preset using 3.wav should report it: " + juce::JSON::toString (result.data ["results"]));
+    }
+
     void testValidateExtendedFirmware ()
     {
         // lines an extended firmware appends to presets are not errors: they are kept when the preset is saved
@@ -1928,6 +1950,7 @@ int main (int argc, char** argv)
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });
         else if (selection == "--validate")
             runTests ("validate", { { "validate a clean folder and one with problems", testValidateCleanAndProblems },
+                                    { "validate an unreadable sample's size", testValidateUnreadableSampleSize },
                                     { "validate extended firmware presets", testValidateExtendedFirmware },
                                     { "validate fixes", testValidateFixes },
                                     { "clean macOS metadata", testCleanMacMetadata } });
