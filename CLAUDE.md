@@ -1,6 +1,6 @@
 # A8Manager
 
-A8Manager is a JUCE (C++20, CMake) application for managing presets and samples on the Rossum Electro-Music Assimil8or. This fork adds `a8cli`, a command line tool that does what the application does, without its window, for scripts and agents. Upstream is `cpr2323/A8Manager`. Changes should stay easy to offer back (see Conventions).
+A8Manager is a JUCE (C++20, CMake) application for managing presets and samples on the Rossum Electro-Music Assimil8or. This fork adds `a8cli`, a command line tool that does what the application does, without its window, for scripts and agents. It started as a fork of `cpr2323/A8Manager`. Work happens only in this fork: nothing is offered upstream, and no pull requests go to `cpr2323`.
 
 ## Building
 
