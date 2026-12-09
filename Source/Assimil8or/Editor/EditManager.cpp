@@ -528,6 +528,14 @@ bool EditManager::canEditExtendedSettings ()
     return ExtendedSettings::readFromPreset (presetProperties.getValueTree ())->canEdit ();
 }
 
+void EditManager::revertChannelSettings (int channelIndex, juce::ValueTree sourcePresetVT)
+{
+    // copyFrom given the whole preset would read its first channel, whichever channel is reverted
+    PresetProperties sourcePresetProperties (sourcePresetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+    channelPropertiesList [static_cast<size_t> (channelIndex)].copyFrom (sourcePresetProperties.getChannelVT (channelIndex));
+    revertExtendedChannelSettings (channelIndex, sourcePresetVT);
+}
+
 void EditManager::cloneChannelSettings (int sourceChannelIndex, int destinationChannelIndex)
 {
     channelPropertiesList [static_cast<size_t> (destinationChannelIndex)].copyFrom (channelPropertiesList [static_cast<size_t> (sourceChannelIndex)].getValueTree ());
