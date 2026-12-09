@@ -29,6 +29,8 @@ ValidatorToolWindow::ValidatorToolWindow ()
     setupDoAllButton (convertAllButton, "Convert every file that needs it to a format the Assimil8or can use", [this] () { validatorComponentProperties.triggerConvertAll (false); } );
     setupDoAllButton (locateAllButton, "Find every missing sample", [this] () { validatorComponentProperties.triggerLocateAll (false); });
     setupDoAllButton (renameAllButton, "Rename every file and folder whose name is too long", [this] () { validatorComponentProperties.triggerRenameAll (false); });
+    setupDoAllButton (cleanMacMetadataButton, "Delete the files macOS writes next to yours (._ files, .DS_Store), which the Assimil8or does not use",
+                      [this] () { validatorComponentProperties.triggerCleanMacMetadata (false); });
 }
 
 void ValidatorToolWindow::init (juce::ValueTree rootPropertiesVT)
@@ -38,6 +40,7 @@ void ValidatorToolWindow::init (juce::ValueTree rootPropertiesVT)
     validatorComponentProperties.onEnableConvertAllChange = [this] (bool enabled) { convertAllButton.setEnabled (enabled); };
     validatorComponentProperties.onEnableLocateAllChange = [this] (bool enabled) { locateAllButton.setEnabled (enabled); };
     validatorComponentProperties.onEnableRenameAllChange = [this] (bool enabled) { renameAllButton.setEnabled (enabled); };
+    validatorComponentProperties.onEnableCleanMacMetadataChange = [this] (bool enabled) { cleanMacMetadataButton.setEnabled (enabled); };
 
     viewInfoButton.setToggleState (validatorComponentProperties.getViewInfo (), juce::NotificationType::dontSendNotification);
     viewWarningButton.setToggleState (validatorComponentProperties.getViewWarning (), juce::NotificationType::dontSendNotification);
@@ -45,6 +48,7 @@ void ValidatorToolWindow::init (juce::ValueTree rootPropertiesVT)
     convertAllButton.setEnabled (validatorComponentProperties.getEnabledConvertAll ());
     locateAllButton.setEnabled (validatorComponentProperties.getEnabledLocateAll ());
     renameAllButton.setEnabled (validatorComponentProperties.getEnabledRenameAll ());
+    cleanMacMetadataButton.setEnabled (validatorComponentProperties.getEnabledCleanMacMetadata ());
 }
 
 void ValidatorToolWindow::paint ([[maybe_unused]] juce::Graphics& g)
@@ -70,4 +74,5 @@ void ValidatorToolWindow::resized ()
     placeTool (locateAllButton, kToolGap);
     placeTool (convertAllButton, kToolGap);
     placeTool (renameAllButton, kToolGap);
+    placeTool (cleanMacMetadataButton, kToolGap);
 }

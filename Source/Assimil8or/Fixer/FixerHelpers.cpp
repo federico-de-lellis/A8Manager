@@ -1,5 +1,6 @@
 #include "FixerHelpers.h"
 #include "../Assimil8orPreset.h"
+#include "../DirectoryScan.h"
 #include "../FileTypeHelpers.h"
 #include "../Preset/PresetProperties.h"
 
@@ -121,6 +122,19 @@ namespace FixerHelpers
         if (const auto invalidCharacters { name.removeCharacters (FileTypeHelpers::kValidFileSystemCharacters) }; invalidCharacters.isNotEmpty ())
             return "'" + name + "' has characters the Assimil8or does not accept: '" + invalidCharacters + "'";
         return {};
+    }
+
+    juce::StringArray removeMacMetadata (const std::vector<juce::File>& files)
+    {
+        juce::StringArray errors;
+        for (const auto& file : files)
+        {
+            if (! DirectoryScan::isMacMetadata (file) || ! file.existsAsFile ())
+                continue;
+            if (! file.deleteFile ())
+                errors.add ("Unable to delete '" + file.getFullPathName () + "'. macOS may be using it: eject and reinsert the card, then try again");
+        }
+        return errors;
     }
 
     bool isRenamedBefore (const juce::File& first, const juce::File& second)

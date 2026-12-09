@@ -1,5 +1,6 @@
 #include "Assimil8orValidator.h"
 #include "Assimil8orPreset.h"
+#include "DirectoryScan.h"
 #include "FileTypeHelpers.h"
 #include "Validator/ValidatorChecks.h"
 #include "Validator/ValidatorResultProperties.h"
@@ -212,7 +213,9 @@ void Assimil8orValidator::validateRootFolder ()
                                          });
                                      },
                                      [this] (juce::ValueTree validatorResultVT) { addResult (validatorResultVT); });
-    validatorChecks.processFolder (rootFolderProperties.getValueTree ());
+    // the folder is listed again here, rather than taken from the directory tree: on macOS that tree comes from
+    // NSFileManager, which hides the ._ files macOS writes to a card
+    validatorChecks.processFolder (DirectoryScan::buildFolderTree (rootFolder));
     reportValidationComplete (generationOfThisRun);
     LogValidation ("Assimil8orValidator::validateRootFolder - exit");
 }

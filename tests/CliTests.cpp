@@ -7,6 +7,7 @@
 #include "Cli/Commands/ZoneCommands.h"
 #include "Assimil8or/Audio/AudioManager.h"
 #include "Assimil8or/PresetArchive.h"
+#include "Assimil8or/Fixer/FixerEntryProperties.h"
 #include "Assimil8or/Fixer/FixerHelpers.h"
 #include "Assimil8or/Trash.h"
 #include "Cli/Commands/EditSession.h"
@@ -1536,6 +1537,33 @@ namespace
         require (FixerHelpers::getNameProblem (juce::String::repeatedString ("f", 32), 31).isNotEmpty () && FixerHelpers::getNameProblem ("Kit", 31).isEmpty (), "a folder's name has at most 31 characters");
     }
 
+    void testValidatorFindsMacMetadata ()
+    {
+        // the validator lists ._ files and .DS_Store, with a fix that deletes them. the application's validator now checks
+        // the folder as DirectoryScan lists it, as a8cli does, since the directory tree it had hides ._ files on macOS
+        TestDataFixture fixture;
+        const auto folder { fixture.data.getChildFile ("TestPreset") };
+        require (folder.getChildFile ("._1.wav").replaceWithText ("attributes") && folder.getChildFile (".DS_Store").replaceWithText ("finder"), "could not write the metadata");
+        Cli::ValidateCommands::ValidateArgs validateArgs;
+        validateArgs.folder = folder;
+        const auto result { Cli::ValidateCommands::validate (validateArgs) };
+        std::vector<juce::File> metadataFiles;
+        for (const auto& resultEntry : *result.data ["results"].getArray ())
+            for (const auto& fix : *resultEntry ["fixes"].getArray ())
+                if (fix ["type"].toString () == FixerEntryProperties::FixerTypeRemoveMacMetadata)
+                {
+                    require (resultEntry ["type"].toString () == "warning" && resultEntry ["text"].toString ().contains ("macOS metadata"), "metadata should be a warning");
+                    metadataFiles.emplace_back (fix ["file"].toString ());
+                }
+        require (metadataFiles.size () == 2, "._1.wav and .DS_Store should each have a fix, found " + juce::String (static_cast<int> (metadataFiles.size ())));
+
+        // only metadata is deleted, even when other files are passed
+        metadataFiles.emplace_back (folder.getChildFile ("1.wav"));
+        require (FixerHelpers::removeMacMetadata (metadataFiles).isEmpty (), "the metadata should be deleted");
+        require (! folder.getChildFile ("._1.wav").exists () && ! folder.getChildFile (".DS_Store").exists (), "the metadata should be gone");
+        require (folder.getChildFile ("1.wav").existsAsFile () && fixture.getNumTrashed () == 0, "1.wav should be kept, and nothing trashed");
+    }
+
     void testPresetArchiveAsTheEditorUsesIt ()
     {
         TestDataFixture fixture;
@@ -2063,6 +2091,7 @@ int main (int argc, char** argv)
                                              { "Delete folder as the file view does it", testDeleteFolderAsTheFileViewDoesIt },
                                              { "Rename dialog keeps the extension", testRenameDialogKeepsTheExtension },
                                              { "Rename dialog name limits", testRenameDialogNameLimits },
+                                             { "validator finds macOS metadata", testValidatorFindsMacMetadata },
                                              { "PresetArchive as the editor uses it", testPresetArchiveAsTheEditorUsesIt } });
         else if (selection == "--midi")
             runTests ("midi", { { "midi show, set, and copy", testMidiShowAndSet } });

@@ -38,6 +38,11 @@ void ValidatorComponentProperties::enableRenameAll (bool enabled, bool includeSe
     setValue (enabled, EnableRenameAllPropertyId, includeSelfCallback);
 }
 
+void ValidatorComponentProperties::enableCleanMacMetadata (bool enabled, bool includeSelfCallback)
+{
+    setValue (enabled, EnableCleanMacMetadataPropertyId, includeSelfCallback);
+}
+
 void ValidatorComponentProperties::triggerConvertAll (bool includeSelfCallback)
 {
     toggleValue (ConvertAllPropertyId, includeSelfCallback);
@@ -51,6 +56,11 @@ void ValidatorComponentProperties::triggerLocateAll (bool includeSelfCallback)
 void ValidatorComponentProperties::triggerRenameAll (bool includeSelfCallback)
 {
     toggleValue (RenameAllPropertyId, includeSelfCallback);
+}
+
+void ValidatorComponentProperties::triggerCleanMacMetadata (bool includeSelfCallback)
+{
+    toggleValue (CleanMacMetadataPropertyId, includeSelfCallback);
 }
 
 bool ValidatorComponentProperties::getViewInfo ()
@@ -81,6 +91,11 @@ bool ValidatorComponentProperties::getEnabledLocateAll ()
 bool ValidatorComponentProperties::getEnabledRenameAll ()
 {
     return getValue<bool> (EnableRenameAllPropertyId);
+}
+
+bool ValidatorComponentProperties::getEnabledCleanMacMetadata ()
+{
+    return getValue<bool> (EnableCleanMacMetadataPropertyId);
 }
 
 void ValidatorComponentProperties::valueTreePropertyChanged (juce::ValueTree& vt, const juce::Identifier& property)
@@ -117,6 +132,11 @@ void ValidatorComponentProperties::valueTreePropertyChanged (juce::ValueTree& vt
             if (onEnableRenameAllChange != nullptr)
                 onEnableRenameAllChange (getEnabledRenameAll ());
         }
+        else if (property == EnableCleanMacMetadataPropertyId)
+        {
+            if (onEnableCleanMacMetadataChange != nullptr)
+                onEnableCleanMacMetadataChange (getEnabledCleanMacMetadata ());
+        }
         else if (property == ConvertAllPropertyId)
         {
             if (onConvertAllTrigger != nullptr)
@@ -131,6 +151,11 @@ void ValidatorComponentProperties::valueTreePropertyChanged (juce::ValueTree& vt
         {
             if (onRenameAllTrigger != nullptr)
                 onRenameAllTrigger ();
+        }
+        else if (property == CleanMacMetadataPropertyId)
+        {
+            if (onCleanMacMetadataTrigger != nullptr)
+                onCleanMacMetadataTrigger ();
         }
     }
 }

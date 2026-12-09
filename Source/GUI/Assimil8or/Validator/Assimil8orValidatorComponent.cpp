@@ -88,6 +88,10 @@ void Assimil8orValidatorComponent::init (juce::ValueTree rootPropertiesVT)
     {
         autoRenameAll ();
     };
+    validatorComponentProperties.onCleanMacMetadataTrigger = [this] ()
+    {
+        cleanMacMetadataAll ();
+    };
 
     validatorProperties.wrap (runtimeRootProperties.getValueTree (), ValidatorProperties::WrapperType::client, ValidatorProperties::EnableCallbacks::yes);
     validatorProperties.onScanStatusChanged = [this] (juce::String scanStatus)
@@ -148,6 +152,7 @@ void Assimil8orValidatorComponent::buildQuickLookupList ()
     renameFoldersCount = 0;
     convertCount = 0;
     missingFileCount = 0;
+    macMetadataCount = 0;
 
     if (! localCopyOfValidatorResultsList.isValid ())
         return;
@@ -161,9 +166,9 @@ void Assimil8orValidatorComponent::buildQuickLookupList ()
         totalInfoItems += (validatorResultProperties.getType () == ValidatorResultProperties::ResultTypeInfo ? 1 : 0);
         totalWarningItems += (validatorResultProperties.getType () == ValidatorResultProperties::ResultTypeWarning? 1 : 0);
         totalErrorItems += (validatorResultProperties.getType () == ValidatorResultProperties::ResultTypeError ? 1 : 0);
-        validatorResultProperties.forEachFixerEntry ([this, &validatorResultVT] (juce::ValueTree /*fixerEntryVT*/)
+        validatorResultProperties.forEachFixerEntry ([this] (juce::ValueTree fixerEntryVT)
         {
-            FixerEntryProperties fixerEntryProperties (validatorResultVT, FixerEntryProperties::WrapperType::client, FixerEntryProperties::EnableCallbacks::no);
+            FixerEntryProperties fixerEntryProperties (fixerEntryVT, FixerEntryProperties::WrapperType::client, FixerEntryProperties::EnableCallbacks::no);
             if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRenameFile)
                 ++renameFilesCount;
             else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRenameFolder)
@@ -172,6 +177,8 @@ void Assimil8orValidatorComponent::buildQuickLookupList ()
                 ++convertCount;
             else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeFileNotFound)
                 ++missingFileCount;
+            else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRemoveMacMetadata)
+                ++macMetadataCount;
             else
                 jassertfalse;
             return true;
@@ -183,6 +190,7 @@ void Assimil8orValidatorComponent::buildQuickLookupList ()
     validatorComponentProperties.enableConvertAll (convertCount, false);
     validatorComponentProperties.enableLocateAll (missingFileCount, false);
     validatorComponentProperties.enableRenameAll (renameFilesCount > 0 || renameFoldersCount > 0, false);
+    validatorComponentProperties.enableCleanMacMetadata (macMetadataCount > 0, false);
 }
 
 void Assimil8orValidatorComponent::paint (juce::Graphics& g)
@@ -405,6 +413,38 @@ void Assimil8orValidatorComponent::autoRenameAll ()
     directoryDataProperties.triggerStartScan (false);
 }
 
+void Assimil8orValidatorComponent::cleanMacMetadata (std::vector<juce::File> files)
+{
+    if (const auto errors { FixerHelpers::removeMacMetadata (files) }; ! errors.isEmpty ())
+        juce::AlertWindow::showMessageBoxAsync (juce::AlertWindow::WarningIcon, "Delete Failed", errors.joinIntoString ("\n"), {}, nullptr, juce::ModalCallbackFunction::create ([] (int) {}));
+    directoryDataProperties.triggerStartScan (false);
+}
+
+void Assimil8orValidatorComponent::cleanMacMetadataAll ()
+{
+    std::vector<juce::File> files;
+    ValueTreeHelpers::forEachChildOfType (validatorResultsQuickLookupList [0].getParent (), ValidatorResultProperties::ValidatorResultTypeId, [&files] (juce::ValueTree vrpVT)
+    {
+        ValidatorResultProperties validatorResultProperties (vrpVT, ValidatorResultProperties::WrapperType::client, ValidatorResultProperties::EnableCallbacks::no);
+        validatorResultProperties.forEachFixerEntry ([&files] (juce::ValueTree fixerEntryVT)
+        {
+            FixerEntryProperties fixerEntryProperties (fixerEntryVT, FixerEntryProperties::WrapperType::client, FixerEntryProperties::EnableCallbacks::no);
+            if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRemoveMacMetadata)
+                files.emplace_back (fixerEntryProperties.getFileName ());
+            return true;
+        });
+        return true;
+    });
+    juce::AlertWindow::showOkCancelBox (juce::AlertWindow::WarningIcon, "CLEAN MACOS",
+                                        "Delete the " + juce::String (files.size ()) + " files macOS wrote here for its own use (._ files, .DS_Store)? The Assimil8or does not use them.",
+                                        "DELETE", "CANCEL", nullptr,
+                                        juce::ModalCallbackFunction::create ([this, files] (int option)
+                                        {
+                                            if (option != 0)
+                                                cleanMacMetadata (files);
+                                        }));
+}
+
 void Assimil8orValidatorComponent::autoConvertAll ()
 {
     ValueTreeHelpers::forEachChildOfType (validatorResultsQuickLookupList [0].getParent (), ValidatorResultProperties::ValidatorResultTypeId, [this] (juce::ValueTree vrpVT)
@@ -609,6 +649,14 @@ void Assimil8orValidatorComponent::cellClicked (int rowNumber, int columnId, con
             {
                 locate (juce::File (fixerEntryProperties.getFileName ()));
             }
+            else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRemoveMacMetadata)
+            {
+                juce::PopupMenu pm;
+                auto file { juce::File (fixerEntryProperties.getFileName ()) };
+                pm.addItem (file.getParentDirectory ().getFileName () + file.getSeparatorString () + file.getFileName (), false, false, {});
+                pm.addItem ("Delete (macOS metadata)", true, false, [this, file] () { cleanMacMetadata ({ file }); });
+                pm.showMenuAsync ({}, [] (int) {});
+            }
             else
             {
                 jassertfalse;
@@ -637,6 +685,10 @@ void Assimil8orValidatorComponent::cellClicked (int rowNumber, int columnId, con
                 else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeFileNotFound)
                 {
                     pm.addItem ("Find " + file.getFileName (), true, false, [this, file] () { locate (file); });
+                }
+                else if (fixerEntryProperties.getType () == FixerEntryProperties::FixerTypeRemoveMacMetadata)
+                {
+                    pm.addItem ("Delete " + file.getFileName (), true, false, [this, file] () { cleanMacMetadata ({ file }); });
                 }
                 else
                 {
