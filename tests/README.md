@@ -22,9 +22,10 @@ such as Visual Studio. Tests are disabled by default; normal application builds
 are unchanged. The probes were verified on macOS and Windows (Visual Studio); Linux
 has not been verified. They do not open an application window or audio device.
 
-CTest registers four tests, each with a 60-second timeout. Use `ctest --test-dir
+CTest registers six tests, each with a 60-second timeout. Use `ctest --test-dir
 cmake_build -C Debug -V` for detailed output or add `-R ParserCvRegression` / `-R WriterRegression` /
-`-R StereoSplitRegression` / `-R SampleStagingRegression` to select one test. Failed checks return a nonzero exit
+`-R ExtraLinesRegression` / `-R RenumberRegression` / `-R StereoSplitRegression` /
+`-R SampleStagingRegression` to select one test. Failed checks return a nonzero exit
 code, including in Release builds.
 
 - **ParserCvRegression:** unknown parameters at global, preset, channel, and zone
@@ -37,6 +38,14 @@ code, including in Release builds.
   no sample, as factory presets do, and reads it back. Checks that those settings
   are kept, that channels at their defaults with no sample are still left out, and
   that no zones are written for channels without samples.
+- **ExtraLinesRegression:** reads the presets in `test_data/ExtendedFirmware`, which
+  end with lines an extended firmware appends. Checks that those lines are kept and
+  written back exactly, that a loaded and copied preset keeps them, and that an
+  unknown line anywhere else is still an error and is not written.
+- **RenumberRegression:** `Assimil8orPreset::renumber`, which Move up/down uses after
+  renaming a preset file. Checks that the number in the file's first line becomes the
+  one in its name, that the rest of the file and its line endings are kept, and that
+  files without a preset line, or without a number in their name, are left alone.
 - **StereoSplitRegression:** generates 16-bit and 24-bit, 48 kHz stereo WAVs with
   different left/right signals and 8,193 samples per channel, then calls
   `AudioManager::splitStereoIntoTwoMono()`. Checks both mono outputs' channel

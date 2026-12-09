@@ -16,6 +16,10 @@ public:
     // returns the text that write () puts in presetFile. as with write (), the preset id is set from the name of presetFile, if it is a preset file
     juce::String getFileContents (juce::File presetFile, juce::ValueTree presetProperties);
     void parse (juce::StringArray presetLines);
+    // sets the number in a preset file's first line ("Preset 3 :") to the one in its name (prst012.yml), ie. after the file
+    // was renamed, and leaves the rest of the file as it is. false when the file has no preset number in its name, or does
+    // not start with a preset line
+    static bool renumber (juce::File presetFile);
 
     juce::ValueTree getPresetVT () { return presetProperties.getValueTree (); }
     juce::ValueTree getParseErrorsVT () { return parseErrorList; }

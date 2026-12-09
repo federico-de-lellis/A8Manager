@@ -407,6 +407,26 @@ void PresetListComponent::swapPresets (int fromRow, int toRow)
         oldFile.moveFileTo (newFile);
         newFile.withFileExtension ("tmp").moveFileTo (oldFile);
     }
+
+    // a renamed file still holds its old number, so it is given the one of its new name
+    Assimil8orPreset::renumber (newFile);
+    if (moveToPresetExists)
+        Assimil8orPreset::renumber (oldFile);
+
+    // the preset being edited moves with its file. otherwise saving it would write over the preset that took its place
+    const auto loadedPresetFile { juce::File (appProperties.getMRUList () [0]) };
+    if (loadedPresetFile == oldFile)
+        followMovedPreset (newFile, moveToPresetNumber, toRow);
+    else if (loadedPresetFile == newFile)
+        followMovedPreset (oldFile, moveFromPresetNumber, fromRow);
+}
+
+void PresetListComponent::followMovedPreset (juce::File presetFile, int presetNumber, int row)
+{
+    unEditedPresetProperties.setId (presetNumber, false);
+    presetProperties.setId (presetNumber, false);
+    appProperties.addRecentlyUsedFile (presetFile.getFullPathName ());
+    presetListBox.selectRow (row, false, true);
 }
 
 juce::String PresetListComponent::getTooltipForRow (int row)
@@ -437,8 +457,8 @@ void PresetListComponent::pastePreset (int presetNumber)
         }
     };
 
-    auto [thisPresetNumber, thisPresetExists, presetName] { presetInfoList [static_cast<size_t> (lastSelectedPresetIndex)] };
-    if (thisPresetExists)
+    // the preset pasted over, not the one selected in the list, which can be another
+    if (getPresetFile (presetNumber).existsAsFile ())
     {
         juce::AlertWindow::showOkCancelBox (juce::AlertWindow::WarningIcon, "OVERWRITE PRESET", "Are you sure you want to overwrite '" + FileTypeHelpers::getPresetFileName (presetNumber) + "'", "YES", "NO", nullptr,
             juce::ModalCallbackFunction::create ([doPaste] (int option)
