@@ -33,7 +33,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
 {
     setOpaque (true);
 
-    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN", "TIME LOCK", "COMP / SENDS" };
+    const juce::StringArray pageNames { "EQ", "FILTER", "GRAIN", "TIME LOCK", "COMP / SENDS", "PLAYBACK" };
     for (auto pageIndex { 0 }; pageIndex < numberOfPages; ++pageIndex)
     {
         auto pageButton { std::make_unique<ChromeButton> (pageNames [pageIndex], ChromeButton::Size::mini) };
@@ -81,6 +81,7 @@ ExtendedChannelPanel::ExtendedChannelPanel ()
     setupGrainPage ();
     setupTimeLockPage ();
     setupCompPage ();
+    setupPlaybackPage ();
     for (auto& page : pages)
         setupControls (page);
     showPage (eqPage);
@@ -235,6 +236,31 @@ void ExtendedChannelPanel::updateCompPage (const ExtendedSettings& settings)
     // Drive and Mix still work with the Ratio Off (ext/mix_page.c)
     for (const auto& name : { "CompThreshold", "CompAttack", "CompRelease", "CompGain", "CompSidechain" })
         page.findControl (name)->refresh (settings, channelIndex, zoneIndex, isCompressorOff);
+}
+
+void ExtendedChannelPanel::setupPlaybackPage ()
+{
+    // from version 1.3.0: the Poly page (after Zones), and the direction settings on the Envelope and Bits pages
+    auto& page { pages [playbackPage] };
+    page.addColumn ("POLY");
+    page.addControl (Scope::channel, "Poly", "POLY");
+    page.addColumn ("DIRECTION");
+    page.addControl (Scope::channel, "PingPong", "PING-PONG");
+    page.addControl (Scope::channel, "ReverseCv", "REV CV");
+}
+
+void ExtendedChannelPanel::updatePlaybackPage (const ExtendedSettings& settings)
+{
+    // dimmed where the module does not use the setting: a Stereo/Right channel plays as its master, Ping-Pong needs the Loop
+    // Mode Loop, and the stock Reverse On ends the Reverse CV (ext/poly_page.c, ext/direction.c)
+    auto& page { pages [playbackPage] };
+    PresetProperties presetProperties (presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no);
+    ChannelProperties channelProperties (presetProperties.getChannelVT (channelIndex), ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no);
+    const auto kChannelModeStereoRight { 2 };
+    const auto kLoopModeLoop { 1 };
+    page.findControl ("Poly")->refresh (settings, channelIndex, zoneIndex, channelProperties.getChannelMode () == kChannelModeStereoRight);
+    page.findControl ("PingPong")->refresh (settings, channelIndex, zoneIndex, channelProperties.getLoopMode () != kLoopModeLoop);
+    page.findControl ("ReverseCv")->refresh (settings, channelIndex, zoneIndex, channelProperties.getReverse ());
 }
 
 void ExtendedChannelPanel::updateResponseGraph (const ExtendedSettings& settings)
@@ -397,13 +423,17 @@ void ExtendedChannelPanel::refresh ()
         updateTimeLockPage (*settings);
     else if (currentPageIndex == compPage)
         updateCompPage (*settings);
+    else if (currentPageIndex == playbackPage)
+        updatePlaybackPage (*settings);
 }
 
 void ExtendedChannelPanel::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)
 {
-    // the settings, or a channel mode, which says whether there is a stereo pair
+    // the settings, or a channel mode, which says whether there is a stereo pair, or the stock settings the playback page's
+    // depend on
     const auto isExtraLines { treeWhosePropertyHasChanged == presetVT && property == PresetProperties::ExtraLinesPropertyId };
-    if (! isExtraLines && property != ChannelProperties::ChannelModePropertyId)
+    if (! isExtraLines && property != ChannelProperties::ChannelModePropertyId && property != ChannelProperties::LoopModePropertyId &&
+        property != ChannelProperties::ReversePropertyId)
         return;
     needsRefresh = true;
     if (isShowing ())
