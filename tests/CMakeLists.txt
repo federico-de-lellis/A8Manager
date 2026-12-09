@@ -35,9 +35,10 @@ target_link_libraries(A8ManagerRegressionTests PRIVATE
 add_test(NAME ParserCvRegression COMMAND A8ManagerRegressionTests --parser-cv)
 add_test(NAME WriterRegression COMMAND A8ManagerRegressionTests --writer)
 add_test(NAME ExtraLinesRegression COMMAND A8ManagerRegressionTests --extra-lines)
+add_test(NAME RenumberRegression COMMAND A8ManagerRegressionTests --renumber)
 add_test(NAME StereoSplitRegression COMMAND A8ManagerRegressionTests --stereo-split)
 add_test(NAME SampleStagingRegression COMMAND A8ManagerRegressionTests --sample-staging)
-set_tests_properties(ParserCvRegression WriterRegression ExtraLinesRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
+set_tests_properties(ParserCvRegression WriterRegression ExtraLinesRegression RenumberRegression StereoSplitRegression SampleStagingRegression PROPERTIES TIMEOUT 60)
 
 # the extended firmware's preset settings (Source/Assimil8or/Extended)
 juce_add_console_app(A8ManagerExtendedTests PRODUCT_NAME "A8Manager Extended Tests")
