@@ -1,10 +1,12 @@
 #include "RenameDialogComponent.h"
 #include "../../Theme/A8ColourIds.h"
+#include "../../../Assimil8or/FileTypeHelpers.h"
 #include "../../../Assimil8or/Fixer/FixerHelpers.h"
 
-RenameDialogContent::RenameDialogContent (juce::File oldFile, int maxNameLength, std::function<void (bool)> theDoneCallback)
+RenameDialogContent::RenameDialogContent (juce::File oldFile, int theMaxNameLength, std::function<void (bool)> theDoneCallback)
 {
     doneCallback = theDoneCallback;
+    maxNameLength = theMaxNameLength;
 
     oldNameLabel.setText ("Current Name: " + oldFile.getFileName (), juce::NotificationType::dontSendNotification);
     addAndMakeVisible (oldNameLabel);
@@ -12,7 +14,8 @@ RenameDialogContent::RenameDialogContent (juce::File oldFile, int maxNameLength,
     addAndMakeVisible (newNamePromptLabel);
 
     newNameEditor.setIndents (2, 0);
-    newNameEditor.setInputRestrictions (maxNameLength, {});
+    // only the characters the Assimil8or accepts can be typed
+    newNameEditor.setInputRestrictions (maxNameLength, FileTypeHelpers::kValidFileSystemCharacters);
     newNameEditor.setJustification (juce::Justification::centredLeft);
     newNameEditor.onReturnKey = [this, oldFile] () { doRename (oldFile); };
     newNameEditor.onTextChange = [this, oldFile] () { checkNameAvailable (oldFile); };
@@ -32,6 +35,9 @@ RenameDialogContent::RenameDialogContent (juce::File oldFile, int maxNameLength,
 
 void RenameDialogContent::doRename (juce::File oldFile)
 {
+    // the Return key gets here too, so a name OK is not enabled for is not used
+    if (! okButton.isEnabled ())
+        return;
     jassert (! newNameEditor.getText ().trim ().isEmpty ());
     const auto newFile { oldFile.getSiblingFile (FixerHelpers::getNameKeepingExtension (oldFile, newNameEditor.getText ().trim ())) };
 
@@ -60,7 +66,8 @@ void RenameDialogContent::checkNameAvailable (juce::File oldFile)
     const auto newFileName { newNameEditor.getText ().trim () };
     // a name typed without an extension keeps the file's
     const auto newFile { oldFile.getSiblingFile (FixerHelpers::getNameKeepingExtension (oldFile, newFileName)) };
-    okButton.setEnabled (newFileName.isNotEmpty () && ! newFile.exists ());
+    // the extension added to a typed name counts towards the longest name
+    okButton.setEnabled (newFileName.isNotEmpty () && ! newFile.exists () && FixerHelpers::getNameProblem (newFile.getFileName (), maxNameLength).isEmpty ());
 }
 
 void RenameDialogContent::closeDialog (bool renamed)

@@ -5,7 +5,7 @@
 class RenameDialogContent : public juce::Component
 {
 public:
-    RenameDialogContent (juce::File oldFile, int maxNameLength, std::function<void (bool)> theDoneCallback);
+    RenameDialogContent (juce::File oldFile, int theMaxNameLength, std::function<void (bool)> theDoneCallback);
 
 private:
     juce::Label oldNameLabel;
@@ -15,6 +15,7 @@ private:
     juce::TextButton cancelButton;
     std::function<void (bool wasRenamed)> doneCallback;
     bool neverVisible { true };
+    int maxNameLength { 0 };
 
     void checkNameAvailable (juce::File oldFile);
     void closeDialog (bool renamed);
