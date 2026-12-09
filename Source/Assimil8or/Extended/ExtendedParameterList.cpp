@@ -1,4 +1,5 @@
 #include "ExtendedParameterList.h"
+#include "../Preset/ChannelProperties.h"
 
 namespace ExtendedParameterList
 {
@@ -39,6 +40,8 @@ namespace ExtendedParameterList
         }
 
         const juce::StringArray kOffOnLabels { "Off", "On" };
+        // the stock Loop Mode Loop (No Loop, Loop, Loop/Release)
+        const auto kLoopModeLoop { 1 };
         const juce::StringArray kBandNames { "Low", "Mid", "High" };
 
         Page getPage (const juce::String& name)
@@ -55,6 +58,8 @@ namespace ExtendedParameterList
                 return Page::comp;
             if (name.startsWith ("MixComp"))
                 return Page::mixComp;
+            if (name == "Poly" || name == "PingPong" || name == "ReverseCv")
+                return Page::playback;
             if (name.startsWith ("MixDelay"))
                 return Page::delay;
             if (name.startsWith ("MixReverb") || name.startsWith ("MixChorus"))
@@ -426,6 +431,38 @@ namespace ExtendedParameterList
             add ("TimeLockClockPulses", channelScope, integer, 0, ExtendedFirmware::kTimeLockPulsesMax, {}, "with TimeLockTempo CV Clock, the clock's pulses a beat, 1 to 96, or 0 for 4",
                  [] (const ExtendedSettings& settings, int channel, int) { return juce::var (getChannel (settings, channel).timeLock.pulses); },
                  [] (ExtendedSettings& settings, int channel, int, const juce::var& value) { getChannel (settings, channel).timeLock.pulses = static_cast<int> (value); });
+            // playback, from version 1.3.0: Poly, and the direction (ext/voices.c, ext/direction.c)
+            add ("Poly", channelScope, Kind::enumeration, {}, {}, { "Off", "On", "Key" },
+                 "from firmware 1.3.0: Off plays one zone at a time, On lets the zones overlap, Key is for MIDI notes on the channel + 8 (a firmware built "
+                 "without key notes plays it as Off). a Stereo/Right channel plays as its master's",
+                 [] (const ExtendedSettings& settings, int channel, int) { return juce::var (settings.getPoly (channel)); },
+                 [] (ExtendedSettings& settings, int channel, int, const juce::var& value) { settings.setPoly (channel, static_cast<int> (value)); });
+            add ("PingPong", channelScope, boolean, {}, {}, kOffOnLabels,
+                 "from firmware 1.3.0: the loop plays forwards, then backwards. it needs the Loop Mode Loop, which turning it on sets",
+                 [] (const ExtendedSettings& settings, int channel, int) { return juce::var (settings.getPingPong (channel)); },
+                 [] (ExtendedSettings& settings, int channel, int, const juce::var& value) { settings.setPingPong (channel, static_cast<bool> (value)); });
+            parameterList.back ().setStockValues = [] (juce::ValueTree channelVT, const juce::var& value)
+            {
+                // ext/direction.c: Ping-Pong is kept only while the Loop Mode is Loop
+                if (static_cast<bool> (value))
+                    ChannelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no).setLoopMode (kLoopModeLoop, false);
+            };
+            parameterList.back ().stockParameterNames = { "LoopMode" };
+            add ("ReverseCv", channelScope, Kind::cvInput, {}, {}, {},
+                 "from firmware 1.3.0: the CV input that plays the channel in reverse while it is high (over 1.5 V). choosing one turns the stock Reverse off",
+                 [] (const ExtendedSettings& settings, int channel, int) { return juce::var (ExtendedFirmware::getCvSourceName (settings.getReverseCvSource (channel))); },
+                 [] (ExtendedSettings& settings, int channel, int, const juce::var& value)
+                 {
+                     settings.setReverseCvSource (channel, ExtendedFirmware::getCvSource (value.toString ()).value_or (ExtendedFirmware::kCvSourceOff));
+                 });
+            parameterList.back ().setStockValues = [] (juce::ValueTree channelVT, const juce::var& value)
+            {
+                // ext/direction.c: an input sets Reverse off, and Reverse on ends the input
+                if (ExtendedFirmware::getCvSource (value.toString ()).value_or (ExtendedFirmware::kCvSourceOff) != ExtendedFirmware::kCvSourceOff)
+                    ChannelProperties (channelVT, ChannelProperties::WrapperType::client, ChannelProperties::EnableCallbacks::no).setReverse (false, false);
+            };
+            parameterList.back ().stockParameterNames = { "Reverse" };
+
             // the mix effects: a compressor on every channel and on the mix, reverb and delay sends, the reverb, and the delay
             using OffsetFunction = std::function<int (int channelIndex)>;
             auto addMixValue = [&add] (juce::String name, Scope scope, Kind kind, ExtendedFirmware::MixRange range, double scale, juce::StringArray labels,

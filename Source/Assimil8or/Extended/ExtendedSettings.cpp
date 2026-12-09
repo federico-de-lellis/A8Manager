@@ -557,7 +557,7 @@ bool ExtendedSettings::hasChannelSettings (int channelIndex) const
 {
     const auto& channel { channels [static_cast<size_t> (channelIndex)] };
     if (! channel.eq.hasSameSettings (ExtendedEq {}) || ! channel.filter.hasSameSettings (ExtendedFilter {}) || ! isGrainDefault (channel.grain) ||
-        channel.timeLock.on || isTimeLockTempoSet (channel.timeLock))
+        channel.timeLock.on || isTimeLockTempoSet (channel.timeLock) || hasPlaybackSettings (channelIndex))
         return true;
     for (auto zoneIndex { 0 }; zoneIndex < kZones; ++zoneIndex)
         if (hasZoneSettings (channelIndex, zoneIndex))
@@ -605,6 +605,44 @@ void ExtendedSettings::setMixValue (int offset, int value)
         std::fill_n (mixEffects.begin (), kMixSettingsBytes, 0);
 }
 
+int ExtendedSettings::getPoly (int channelIndex) const
+{
+    return mixEffects [static_cast<size_t> (getPolyOffset (channelIndex))];
+}
+
+void ExtendedSettings::setPoly (int channelIndex, int mode)
+{
+    mixEffects [static_cast<size_t> (getPolyOffset (channelIndex))] = static_cast<uint8_t> (limit (mode, kPolyOff, kPolyKey));
+}
+
+bool ExtendedSettings::getPingPong (int channelIndex) const
+{
+    return (mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex))] & kDirectionPingPong) != 0;
+}
+
+void ExtendedSettings::setPingPong (int channelIndex, bool isOn)
+{
+    // the flags' other bits are the firmware's own
+    auto& flags { mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex))] };
+    flags = static_cast<uint8_t> (isOn ? flags | kDirectionPingPong : flags & ~kDirectionPingPong);
+}
+
+int ExtendedSettings::getReverseCvSource (int channelIndex) const
+{
+    // the input + 4, so that 0 is Off (ext/direction.c)
+    return mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex) + 1)] + kCvSourceOff;
+}
+
+void ExtendedSettings::setReverseCvSource (int channelIndex, int cvSource)
+{
+    mixEffects [static_cast<size_t> (getDirectionOffset (channelIndex) + 1)] = static_cast<uint8_t> (limit (cvSource, kCvSourceOff, kCvSourceMax) - kCvSourceOff);
+}
+
+bool ExtendedSettings::hasPlaybackSettings (int channelIndex) const
+{
+    return getPoly (channelIndex) != kPolyOff || getPingPong (channelIndex) || getReverseCvSource (channelIndex) != kCvSourceOff;
+}
+
 bool ExtendedSettings::hasSettings () const
 {
     for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
@@ -617,11 +655,17 @@ juce::String ExtendedSettings::getUncoveredText () const
 {
     if (! canEdit ())
         return originalText;
-    // the mix settings are compared as settings, unless they are in a format the settings do not cover. the bytes after them
-    // (from version 1.3.0, Poly and playback direction) are compared as text
+    // the mix settings are compared as settings, unless they are in a format the settings do not cover, and so are Poly and
+    // the playback direction (from version 1.3.0), apart from the direction flags the firmware keeps for itself
     auto uncoveredBytes { mixEffects };
     if (isMixFormatKnown ())
         std::fill_n (uncoveredBytes.begin (), kMixSettingsBytes, 0);
+    for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
+    {
+        uncoveredBytes [static_cast<size_t> (getPolyOffset (channelIndex))] = 0;
+        uncoveredBytes [static_cast<size_t> (getDirectionOffset (channelIndex))] &= static_cast<uint8_t> (~kDirectionPingPong);
+        uncoveredBytes [static_cast<size_t> (getDirectionOffset (channelIndex) + 1)] = 0;
+    }
     auto lines { getMixEffectsLines (uncoveredBytes) };
     lines.addArray (otherLines);
     return lines.joinIntoString ("\n");
@@ -633,6 +677,7 @@ juce::String ExtendedSettings::getSummary () const
     juce::StringArray filterChannels;
     juce::StringArray grainChannels;
     juce::StringArray timeLockChannels;
+    juce::StringArray playbackChannels;
     for (auto channelIndex { 0 }; channelIndex < kChannels; ++channelIndex)
     {
         const auto& channel { channels [static_cast<size_t> (channelIndex)] };
@@ -654,6 +699,8 @@ juce::String ExtendedSettings::getSummary () const
             grainChannels.add (channelNumber);
         if (zoneBeats || channel.timeLock.on || isTimeLockTempoSet (channel.timeLock))
             timeLockChannels.add (channelNumber);
+        if (hasPlaybackSettings (channelIndex))
+            playbackChannels.add (channelNumber);
     }
     juce::StringArray parts;
     auto addPart = [&parts] (const juce::String& name, const juce::StringArray& channelNumbers)
@@ -665,6 +712,7 @@ juce::String ExtendedSettings::getSummary () const
     addPart ("Filter", filterChannels);
     addPart ("Grain", grainChannels);
     addPart ("Time Lock", timeLockChannels);
+    addPart ("Playback", playbackChannels);
     if (hasMixEffects ())
         parts.add ("Mix FX");
     return parts.joinIntoString ("; ");

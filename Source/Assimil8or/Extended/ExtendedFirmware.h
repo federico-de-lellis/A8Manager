@@ -76,6 +76,12 @@ namespace ExtendedFirmware
     // bytes: flags, 2 Ping-Pong, and the Reverse CV source + 4, 0 Off). they are not mix settings: they are kept whatever the
     // first byte is, and move with a channel when it is copied (PRESET_FORMAT.md, ext/records.c)
     const auto kChannelPlaybackBytes { 3 };
+    // Poly (ext/voices.c, ext/poly_page.c): one zone at a time (Off), zones overlap (On), or Key, which only a firmware built
+    // with key notes plays (others play it as Off). a Stereo/Right channel plays as its master's
+    const auto kPolyOff { 0 };
+    const auto kPolyKey { 2 };
+    // the direction's flags (ext/direction.c): Ping-Pong, which the module keeps only while the channel's Loop Mode is Loop
+    const auto kDirectionPingPong { 2 };
     int getPolyOffset (int channelIndex);
     int getDirectionOffset (int channelIndex);
     // a compressor's settings: one for each channel, and one for the mix

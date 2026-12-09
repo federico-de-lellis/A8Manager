@@ -499,6 +499,8 @@ void EditManager::setExtendedValue (const ExtendedParameterList::Parameter& para
         parameter.setValue (extendedSettings, channelIndex, zoneIndex, value);
         extendedSettings.applyLimits ();
     });
+    if (parameter.setStockValues != nullptr)
+        parameter.setStockValues (presetProperties.getChannelVT (channelIndex), value);
 }
 
 void EditManager::setExtendedZoneOwn (int channelIndex, int zoneIndex, bool isEq, bool isOwn)

@@ -113,6 +113,15 @@ public:
     int getMixSignedValue (int offset) const; // -128 to 127, for CV routes
     // sets a byte, starting from the defaults when the preset has none. when every setting is then a default, there are none again
     void setMixValue (int offset, int value);
+    // from version 1.3.0, a channel's Poly (kPolyOff to kPolyKey), Ping-Pong, and the CV input that plays it in reverse (a CV
+    // source, kCvSourceOff for none). they are in the bytes after the mix settings, which do not change with them
+    int getPoly (int channelIndex) const;
+    void setPoly (int channelIndex, int mode);
+    bool getPingPong (int channelIndex) const;
+    void setPingPong (int channelIndex, bool isOn);
+    int getReverseCvSource (int channelIndex) const;
+    void setReverseCvSource (int channelIndex, int cvSource);
+    bool hasPlaybackSettings (int channelIndex) const;
     // the text of what the settings above do not cover, to compare: the mix effects lines and the other lines, or all of
     // the text for a layout that can not be edited
     juce::String getUncoveredText () const;

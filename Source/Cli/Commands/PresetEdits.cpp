@@ -249,7 +249,12 @@ namespace Cli
             // anything that changes which was not asked for is lost data (ie. something the writer can not save)
             juce::StringArray editedPaths;
             for (const auto& [target, requestedValue] : appliedValues)
+            {
                 editedPaths.add (target.getPath ());
+                // the stock settings the module changes with an extended one (ie. PingPong sets LoopMode) are meant to change
+                for (const auto& stockName : target.parameterInfo->changesStockParameters)
+                    editedPaths.add (target.getPath ().upToLastOccurrenceOf (".", true, false) + stockName);
+            }
             // turning off a zone's own EQ or filter (extended firmware) is meant to drop the zone's EQ or filter settings
             auto isDroppedWithOwnSetting = [&editedPaths] (const juce::String& path)
             {

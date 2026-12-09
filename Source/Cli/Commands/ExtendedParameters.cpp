@@ -78,6 +78,8 @@ namespace Cli
                 // the list lives as long as the program, so its parameters can be held by reference
                 const auto& getter { extendedParameter.getValue };
                 const auto& setter { extendedParameter.setValue };
+                const auto& setStockValues { extendedParameter.setStockValues };
+                parameterInfo.changesStockParameters = extendedParameter.stockParameterNames;
                 parameterInfo.getValue = [scope, &getter] (juce::ValueTree sectionVT)
                 {
                     const auto location { locate (sectionVT, scope) };
@@ -85,7 +87,7 @@ namespace Cli
                         return getter (ExtendedSettings {}, location.channelIndex, location.zoneIndex);
                     return getter (*ExtendedSettings::readFromPreset (location.presetVT), location.channelIndex, location.zoneIndex);
                 };
-                parameterInfo.setValue = [scope, &setter] (juce::ValueTree sectionVT, const juce::var& value)
+                parameterInfo.setValue = [scope, &setter, &setStockValues] (juce::ValueTree sectionVT, const juce::var& value)
                 {
                     const auto location { locate (sectionVT, scope) };
                     if (! location.presetVT.isValid ())
@@ -97,6 +99,9 @@ namespace Cli
                     setter (settings, location.channelIndex, location.zoneIndex, value);
                     settings.applyLimits ();
                     settings.writeToPreset (location.presetVT);
+                    if (setStockValues != nullptr)
+                        setStockValues (PresetProperties (location.presetVT, PresetProperties::WrapperType::client, PresetProperties::EnableCallbacks::no).getChannelVT (location.channelIndex),
+                                        value);
                 };
                 parameterList.emplace_back (parameterInfo);
             }
