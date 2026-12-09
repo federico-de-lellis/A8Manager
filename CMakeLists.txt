@@ -77,6 +77,8 @@ set(ASSIMIL8OR_FILES
     Source/Assimil8or/Assimil8orPreset.h
     Source/Assimil8or/Assimil8orValidator.cpp
     Source/Assimil8or/Assimil8orValidator.h
+    Source/Assimil8or/DirectoryScan.cpp
+    Source/Assimil8or/DirectoryScan.h
     Source/Assimil8or/FileTypeHelpers.cpp
     Source/Assimil8or/FileTypeHelpers.h
     Source/Assimil8or/PresetArchive.cpp

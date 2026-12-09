@@ -1,6 +1,6 @@
 #include "FileOps.h"
+#include "Assimil8or/DirectoryScan.h"
 #include "Assimil8or/Trash.h"
-#include <sys/mount.h>
 
 namespace Cli
 {
@@ -18,25 +18,12 @@ namespace Cli
 
         bool storesAttributesInAppleDoubleFiles (juce::File file)
         {
-           #if JUCE_MAC
-            struct statfs fileSystemInfo;
-            const auto path { (file.exists () ? file : file.getParentDirectory ()).getFullPathName () };
-            if (statfs (path.toRawUTF8 (), &fileSystemInfo) != 0)
-                return false;
-            const juce::String fileSystemType { fileSystemInfo.f_fstypename };
-            return fileSystemType.equalsIgnoreCase ("msdos") || fileSystemType.equalsIgnoreCase ("exfat");
-           #else
-            juce::ignoreUnused (file);
-            return false;
-           #endif
+            return DirectoryScan::storesAttributesInAppleDoubleFiles (file);
         }
 
         void removeAppleDoubleFile (juce::File file)
         {
-            if (file.getFileName ().startsWith ("._") || ! storesAttributesInAppleDoubleFiles (file))
-                return;
-            if (const auto appleDoubleFile { file.getSiblingFile ("._" + file.getFileName ()) }; appleDoubleFile.existsAsFile ())
-                appleDoubleFile.deleteFile ();
+            DirectoryScan::removeAppleDoubleFile (file);
         }
 
         void removeAppleDoubleFiles (const CommandResult& result)

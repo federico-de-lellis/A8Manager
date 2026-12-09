@@ -1,5 +1,5 @@
 #include "ValidateCommands.h"
-#include "DirectoryScan.h"
+#include "Assimil8or/DirectoryScan.h"
 #include "FileOps.h"
 #include "SampleCommands.h"
 #include "Assimil8or/FileTypeHelpers.h"

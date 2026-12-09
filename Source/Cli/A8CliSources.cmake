@@ -11,6 +11,7 @@ set(A8CLI_CORE_SOURCES
     ${A8CLI_ROOT_DIR}/Source/AppProperties.cpp
     ${A8CLI_ROOT_DIR}/Source/SystemServices.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Assimil8orPreset.cpp
+    ${A8CLI_ROOT_DIR}/Source/Assimil8or/DirectoryScan.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/PresetArchive.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Trash.cpp
     ${A8CLI_ROOT_DIR}/Source/Assimil8or/Extended/ExtendedFirmware.cpp
@@ -49,8 +50,6 @@ set(A8CLI_COMMAND_SOURCES
     ${A8CLI_SOURCE_DIR}/Commands/BuildCommands.h
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.cpp
     ${A8CLI_SOURCE_DIR}/Commands/CommandResult.h
-    ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.cpp
-    ${A8CLI_SOURCE_DIR}/Commands/DirectoryScan.h
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.cpp
     ${A8CLI_SOURCE_DIR}/Commands/EditSession.h
     ${A8CLI_SOURCE_DIR}/Commands/ExtendedParameters.cpp
